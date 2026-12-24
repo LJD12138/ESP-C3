@@ -101,6 +101,8 @@ extern lv_display_t             *tpDisp;
 void vDisp_IfaceInit(void);
 void vDisp_SetBacklight(uint8_t uc_on);
 uint8_t ucDisp_GetBacklight(void);
+void vDisp_SetBacklightBrightness(uint8_t uc_pct);
+uint8_t ucDisp_GetBacklightBrightness(void);
 void vDisp_WriteData8(spi_device_handle_t handle, uint8_t uc_data);
 void vDisp_WriteBuffer(spi_device_handle_t handle, const uint8_t *puc_data, int len);
 esp_err_t eDisp_SPI_Write_Data_DMA_Batch(spi_device_handle_t handle, const uint8_t *puc_data, int total_len);

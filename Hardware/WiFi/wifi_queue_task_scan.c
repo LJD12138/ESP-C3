@@ -102,6 +102,13 @@ void v_wifi_queue_task_scan(Task_T *p_task)
 				break;
 			}
 
+			/* 若当前处于正在连接中，先中止连接避免底层返回 ESP_ERR_WIFI_STATE 失败 */
+			if (tWiFiInfo.eState == WIFI_STATE_CONNECTING)
+			{
+				esp_wifi_disconnect();
+				tWiFiInfo.eState = WIFI_STATE_DISCONNECTED;
+			}
+
 			wifi_scan_config_t scan_cfg = {
 				.ssid        = NULL,
 				.bssid       = NULL,
@@ -231,7 +238,7 @@ bool bWiFi_StartScan(void)
 	#if (boardUSE_OS)
 	if (tpWiFiTask != NULL)
 	{
-		cQueue_AddQueueTask(tpWiFiTask, WTI_SCAN, 0, false);
+		cQueue_AddQueueTask(tpWiFiTask, WTI_SCAN, 0, true);
 		return true;
 	}
 	#endif  /* boardUSE_OS */

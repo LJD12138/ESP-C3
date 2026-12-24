@@ -27,23 +27,77 @@
 #include "eez_ui/ui.h"
 #include "eez_ui/screens.h"
 #include "user_ui/home_ui_ext.h"
+#include "user_ui/clock_ui_ext.h"
 
 #if (boardUSE_OS)
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #endif  /* boardUSE_OS */
 #include "esp_timer.h"
+#include "esp_log.h"
 
 //****************************************************Macros********************************************************************//
 
 //****************************************************Parameter Initialization**************************************************//
+static const char *TAG = "DispUi";
+
 /* UI 屏幕对象已创建标志 (防重复 ui_init 导致 EEZ 屏幕对象重复创建) */
 static bool G_bUiInitialized = false;
 
 //****************************************************Function Declaration******************************************************//
 static uint32_t prv_lv_tick_get_cb(void);
+static void prv_vCreateSettingsScreen(void);
+#if (boardUSE_OS)
+static UBaseType_t prv_ucUiCreateBegin(void);
+static void prv_vUiCreateEnd(UBaseType_t uc_old_prio);
+#endif  /* boardUSE_OS */
 
 
+
+/***********************************************************************************************************************
+ * 函数功能    : 创建设置屏 (惰性创建兜底)
+ * 说明(备注)  : 正常路径已在 vDisp_Init 息屏阶段预创建; 此函数保证任何加载路径下只创建一次
+ * 传入参数    : 无
+ * 输出参数    : 无
+ * 返回值      : 无
+ ************************************************************************************************************************/
+static void prv_vCreateSettingsScreen(void)
+{
+	if (objects.main_settings == NULL)
+		create_screen_main_settings();
+}
+
+#if (boardUSE_OS)
+/***********************************************************************************************************************
+ * 函数功能    : 大屏创建前降低显示任务优先级
+ * 说明(备注)  : EEZ 生成的大屏创建为长时间连续 CPU 操作; 降为 IDLE 同优先级后按时间片与 IDLE 轮转,
+ *               避免 IDLE0 无法喂狗触发 Task WDT (仅显示任务上下文调用)
+ * 传入参数    : 无
+ * 输出参数    : 无
+ * 返回值      : 原任务优先级
+ ************************************************************************************************************************/
+static UBaseType_t prv_ucUiCreateBegin(void)
+{
+	UBaseType_t uc_old_prio = uxTaskPriorityGet(NULL);
+
+	if (uc_old_prio > 0U)
+		vTaskPrioritySet(NULL, 0U);
+
+	return uc_old_prio;
+}
+
+/***********************************************************************************************************************
+ * 函数功能    : 大屏创建后恢复显示任务优先级
+ * 传入参数    : uc_old_prio: 原任务优先级
+ * 输出参数    : 无
+ * 返回值      : 无
+ ************************************************************************************************************************/
+static void prv_vUiCreateEnd(UBaseType_t uc_old_prio)
+{
+	if (uc_old_prio > 0U)
+		vTaskPrioritySet(NULL, uc_old_prio);
+}
+#endif  /* boardUSE_OS */
 
 /***********************************************************************************************************************
  * 函数功能    : 显示模块初始化函数
@@ -72,11 +126,50 @@ void vDisp_Init(void)
 	lv_port_indev_init();
 	#endif  /* ESP_LCD_TOUCH_ENABLED */
 
-	/* 4. 初始化 EEZ Studio UI */
+	/* 4. 初始化 EEZ Studio UI (息屏初始化阶段完成, 避免首次进入大屏页面卡顿)
+	 * 说明: 设置屏由 EEZ 生成且对象数量大, 懒加载会打断显示任务数秒并触发 Task WDT;
+	 *       此处一次性预创建, 并在创建期间降为 IDLE 同优先级, 让 IDLE 时间片喂狗。 */
 	if (G_bUiInitialized == false)
 	{
+		uint32_t ul_ui_cost_ms;
+		int64_t  ll_ui_start = esp_timer_get_time();
+		#if (boardUSE_OS)
+		UBaseType_t uc_old_prio;
+		#endif  /* boardUSE_OS */
+
 		G_bUiInitialized = true;
+
+		#if (boardUSE_OS)
+		uc_old_prio = prv_ucUiCreateBegin();
+		#endif  /* boardUSE_OS */
+
 		ui_init();
+
+		{
+			lv_mem_monitor_t t_mon;
+
+			lv_mem_monitor(&t_mon);
+			ESP_LOGI(TAG, "lvgl before settings: free=%u frag=%u%%",
+			         (unsigned int)t_mon.free_size, (unsigned int)t_mon.frag_pct);
+		}
+
+		prv_vCreateSettingsScreen();
+
+		{
+			lv_mem_monitor_t t_mon;
+
+			lv_mem_monitor(&t_mon);
+			ESP_LOGI(TAG, "lvgl after settings: free=%u frag=%u%%",
+			         (unsigned int)t_mon.free_size, (unsigned int)t_mon.frag_pct);
+		}
+
+		#if (boardUSE_OS)
+		prv_vUiCreateEnd(uc_old_prio);
+		#endif  /* boardUSE_OS */
+
+		ul_ui_cost_ms = (uint32_t)((esp_timer_get_time() - ll_ui_start) / 1000);
+
+		ESP_LOGI(TAG, "ui precreate cost %lu ms", (unsigned long)ul_ui_cost_ms);
 	}
 
 	active_screen = lv_screen_active();
@@ -117,6 +210,16 @@ void vDisp_LoadScreen(int screen_id)
 			break;
 		case SCREEN_ID_MAIN_UPDATE:
 			p_target = objects.main_update;
+			break;
+		case SCREEN_ID_MAIN_WEATHER:
+			p_target = objects.main_weather;
+			break;
+		case SCREEN_ID_MAIN_SETTINGS:
+			prv_vCreateSettingsScreen();
+			p_target = objects.main_settings;
+			break;
+		case SCREEN_ID_MAIN_CLOCK:
+			p_target = pClockUi_GetScreen();
 			break;
 		default:
 			p_target = objects.main_work;

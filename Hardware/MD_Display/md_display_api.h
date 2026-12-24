@@ -29,6 +29,10 @@ extern "C" {
 #define			DISP_HOR_RES							dispTFT_WIDTH
 #define			DISP_VER_RES							dispTFT_HEIGHT
 
+#ifndef SCREEN_ID_MAIN_CLOCK
+#define			SCREEN_ID_MAIN_CLOCK					8
+#endif
+
 //****************************************************Types*********************************************************************//
 
 //****************************************************Globals*******************************************************************//

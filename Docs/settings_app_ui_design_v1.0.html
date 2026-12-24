@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统设置与 WiFi 配网设计 v1.0 (Settings & WiFi App) · 320×240</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface: #F7F7F8;
+  --surface-muted: #EFEFF2;
+  --text: #171717;
+  --text-muted: #52525B;
+  --border: rgba(23, 23, 23, 0.12);
+  --radius-card: 14px;
+  --radius-full: 999px;
+  --spacer-8: 8px;
+  --spacer-12: 12px;
+  --spacer-16: 16px;
+  --spacer-20: 20px;
+  --font-sans: "SF Pro Text", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #171717;
+    --surface-muted: #262626;
+    --text: #E5E5E5;
+    --text-muted: #A1A1AA;
+    --border: rgba(229, 229, 229, 0.12);
+  }
+}
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+* {
+  box-sizing: border-box;
+}
+.widget {
+  max-width: 840px;
+  margin: 28px auto;
+  padding: 0 16px 40px;
+}
+.card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: var(--spacer-20);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacer-12);
+  flex-wrap: wrap;
+  margin-bottom: var(--spacer-16);
+}
+.title {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.title .badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.sub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.frame {
+  width: fit-content;
+  margin: 0 auto;
+  background: #0B0D10;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+}
+/* 预览视窗放大 1.6 倍 (320*1.6=512, 240*1.6=384)，内部逻辑像素严格保持 320x240 */
+.clip {
+  width: 512px;
+  height: 384px;
+  overflow: hidden;
+  border-radius: 8px;
+  position: relative;
+  background: #1B1E23;
+}
+.scr {
+  position: relative;
+  width: 320px;
+  height: 240px;
+  background: #1B1E23;
+  transform: scale(1.6);
+  transform-origin: 0 0;
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+/* ================= 顶部导航栏: 320 x 32 ================= */
+.nav {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 32px;
+  background: rgba(38, 43, 51, 0.92);
+  border-bottom: 1px solid #343A44;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  z-index: 20;
+  backdrop-filter: blur(8px);
+}
+.nav-back-btn {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #E2E8F0;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.nav-back-btn:active {
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(0.95);
+}
+.nav-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #4ADE80;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  border-radius: 10px;
+  padding: 1px 6px;
+}
+.status-pill.offline {
+  color: #94A3B8;
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+.status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sig-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.sig-bar {
+  width: 2.5px;
+  border-radius: 0.5px;
+  background: #4B5563;
+}
+.sig-bar.on {
+  background: #FFFFFF;
+}
+
+/* ================= 视图容器 (Y: 32 ~ 240, H: 208px) ================= */
+.view-stack {
+  position: absolute;
+  left: 0;
+  top: 32px;
+  width: 320px;
+  height: 208px;
+  overflow: hidden;
+  background: #20242B;
+}
+.view-layer {
+  position: absolute;
+  inset: 0;
+  width: 320px;
+  height: 208px;
+  padding: 10px 12px;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(30px);
+}
+.view-layer.active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+.view-layer.prev {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-30px);
+}
+
+/* ================= 视图 0: 设置中心首页 (2x2 可扩展框架) ================= */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 144px 144px;
+  grid-template-rows: 88px 88px;
+  gap: 8px;
+  margin-top: 2px;
+}
+.set-card {
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  position: relative;
+  transition: all 140ms ease;
+}
+.set-card:hover {
+  border-color: #4C5669;
+}
+.set-card:active {
+  background: #303742;
+  transform: scale(0.98);
+}
+.set-card.primary-card {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: linear-gradient(145deg, #262B33 0%, #222B38 100%);
+}
+.set-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.set-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.set-tag {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.set-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #FFFFFF;
+  margin-top: 4px;
+}
+.set-card-sub {
+  font-size: 10px;
+  color: #9CA3AF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ================= 视图 1: WiFi 扫描与连接列表页 ================= */
+.wifi-ctrl-bar {
+  width: 296px;
+  height: 34px;
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 10px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.wifi-sw-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wifi-sw-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+/* LVGL 风格 Switch */
+.lv-switch {
+  width: 34px;
+  height: 18px;
+  background: #4B5563;
+  border-radius: 9px;
+  position: relative;
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+.lv-switch.on {
+  background: #38BDF8;
+}
+.lv-switch-knob {
+  width: 14px;
+  height: 14px;
+  background: #FFFFFF;
+  border-radius: 50%;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 180ms ease;
+}
+.lv-switch.on .lv-switch-knob {
+  transform: translateX(16px);
+}
+.wifi-scan-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #38BDF8;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wifi-scan-btn:active {
+  background: rgba(56, 189, 248, 0.25);
+}
+.spin-icon.spinning {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* WiFi 列表容器 (296 x 146) */
+.wifi-list-wrap {
+  width: 296px;
+  height: 146px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+}
+.wifi-list-wrap::-webkit-scrollbar {
+  width: 3px;
+}
+.wifi-list-wrap::-webkit-scrollbar-thumb {
+  background: #4B5563;
+  border-radius: 2px;
+}
+.wifi-item {
+  height: 36px;
+  flex-shrink: 0;
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 8px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.wifi-item:hover {
+  border-color: #4C5669;
+}
+.wifi-item:active {
+  background: #303742;
+}
+.wifi-item.connected {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(74, 222, 128, 0.06);
+}
+.wifi-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wifi-ssid-block {
+  display: flex;
+  flex-direction: column;
+}
+.wifi-ssid-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wifi-ssid {
+  font-size: 12px;
+  font-weight: 600;
+  color: #F8FAFC;
+}
+.wifi-band-tag {
+  font-size: 8px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #CBD5E1;
+}
+.wifi-sub-status {
+  font-size: 9px;
+  color: #4ADE80;
+}
+.wifi-item-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #9CA3AF;
+  font-size: 10px;
+}
+
+/* ================= 视图 2: WiFi 密钥输入与软键盘页 ================= */
+.kb-view {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.pwd-top-box {
+  width: 304px;
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 8px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pwd-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #9CA3AF;
+}
+.pwd-target-ssid {
+  color: #38BDF8;
+  font-weight: 600;
+}
+.pwd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pwd-textarea {
+  flex: 1;
+  height: 24px;
+  background: #1B1E23;
+  border: 1px solid #4C5669;
+  border-radius: 5px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #FFFFFF;
+}
+.pwd-cursor {
+  display: inline-block;
+  width: 1.5px;
+  height: 13px;
+  background: #38BDF8;
+  margin-left: 1px;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+.pwd-eye-btn {
+  color: #9CA3AF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+}
+.pwd-conn-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  background: #38BDF8;
+  color: #0B0D10;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.pwd-conn-btn:active {
+  opacity: 0.8;
+}
+
+/* 紧凑型软键盘 (304 x 134) */
+.lv-keyboard {
+  width: 304px;
+  height: 132px;
+  background: #181B20;
+  border: 1px solid #343A44;
+  border-radius: 8px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.kb-row {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+}
+.kb-key {
+  flex: 1;
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 4px;
+  color: #F8FAFC;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 80ms ease;
+}
+.kb-key:active {
+  background: #38BDF8;
+  color: #0B0D10;
+}
+.kb-key.fn-key {
+  background: #313844;
+  color: #CBD5E1;
+  font-size: 10px;
+  flex: 1.4;
+}
+.kb-key.space-key {
+  flex: 3.5;
+}
+.kb-key.ok-key {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: rgba(74, 222, 128, 0.4);
+  color: #4ADE80;
+  flex: 1.6;
+}
+
+/* ================= 视图 3: 预留子功能占位视图 ================= */
+.ext-card {
+  width: 296px;
+  height: 184px;
+  background: #262B33;
+  border: 1px solid #3A414C;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.ext-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  font-size: 12px;
+  color: #E2E8F0;
+}
+.ext-row:last-child {
+  border-bottom: none;
+}
+.lv-slider {
+  width: 120px;
+  height: 6px;
+  background: #1B1E23;
+  border-radius: 3px;
+  position: relative;
+  cursor: pointer;
+}
+.lv-slider-fill {
+  height: 100%;
+  width: 75%;
+  background: #FFB74D;
+  border-radius: 3px;
+}
+
+/* 顶部輕量 Toast 提示 */
+.toast-msg {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%) translateY(20px);
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid #38BDF8;
+  color: #F8FAFC;
+  font-size: 10px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 200ms ease;
+  white-space: nowrap;
+}
+.toast-msg.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 底部控制栏与工程说明表 */
+.chips {
+  display: flex;
+  justify-content: center;
+  gap: var(--spacer-8);
+  flex-wrap: wrap;
+  margin-top: var(--spacer-16);
+}
+.chip {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 3px 12px;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+.chip:hover {
+  color: var(--text);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+.chip.active {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+  border-color: #38BDF8;
+}
+.hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 10px;
+}
+.spec-box {
+  margin-top: 24px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.spec-box h4 {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+}
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.spec-table th, .spec-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.spec-table th {
+  background: rgba(0,0,0,0.04);
+  font-weight: 600;
+}
+</style>
+</head>
+<body>
+
+<div class="widget">
+  <div class="card">
+    <div class="head">
+      <div>
+        <div class="title">
+          <span>系统设置与 WiFi 配网设计 (Settings & WiFi Provisioning)</span>
+          <span class="badge">v1.0 · 320×240</span>
+        </div>
+        <div class="sub">承接主页2「设置」图标 · 2×2可扩展设置架构 · WiFi搜索/选网/软键盘输入密钥/连接全链路交互</div>
+      </div>
+    </div>
+
+    <!-- 1.6 倍比例模拟器外壳 (逻辑分辨率严格 320 x 240) -->
+    <div class="frame">
+      <div class="clip">
+        <div class="scr" id="screenRoot">
+
+          <!-- ================= 顶部固定导航栏 (0, 0, 320x32) ================= -->
+          <div class="nav">
+            <div class="nav-back-btn" id="btnNavBack" title="返回上一级">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 18l-6-6 6-6"/>
+              </svg>
+              <span id="navBackText">主页</span>
+            </div>
+
+            <div class="nav-title" id="navTitleText">系统设置</div>
+
+            <div class="nav-right">
+              <div class="status-pill" id="topWifiPill">
+                <div class="status-dot"></div>
+                <span id="topWifiText">YF-Home</span>
+              </div>
+              <div class="sig-box" id="topSigBox" title="WiFi信号强度">
+                <div class="sig-bar on" style="height:3px;"></div>
+                <div class="sig-bar on" style="height:6px;"></div>
+                <div class="sig-bar on" style="height:9px;"></div>
+                <div class="sig-bar on" style="height:12px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= 多级子视图栈 (0, 32, 320x208) ================= -->
+          <div class="view-stack">
+
+            <!-- 视图 0: 设置中心主菜单 (2x2 可扩展网格) -->
+            <div class="view-layer active" id="viewHome">
+              <div class="settings-grid">
+                <!-- 1. WiFi 设置 (核心实现) -->
+                <div class="set-card primary-card" id="cardGoWifi">
+                  <div class="set-card-top">
+                    <div class="set-icon-box" style="background:rgba(56,189,248,0.16);color:#38BDF8;">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+                      </svg>
+                    </div>
+                    <span class="set-tag" id="homeWifiBadge" style="background:rgba(74,222,128,0.16);color:#4ADE80;">已连接</span>
+                  </div>
+                  <div>
+                    <div class="set-card-title">无线网络 (Wi-Fi)</div>
+                    <div class="set-card-sub" id="homeWifiSub">YF-Home · 信号极佳</div>
+                  </div>
+                </div>
+
+                <!-- 2. 显示与亮度 (扩展预留槽位 A) -->
+                <div class="set-card" data-ext="display">
+                  <div class="set-card-top">
+                    <div class="set-icon-box" style="background:rgba(255,183,77,0.16);color:#FFB74D;">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+                      </svg>
+                    </div>
+                    <span class="set-tag" style="background:rgba(255,183,77,0.16);color:#FFB74D;">75%</span>
+                  </div>
+                  <div>
+                    <div class="set-card-title">显示与亮度</div>
+                    <div class="set-card-sub">背光调节 · 息屏时间</div>
+                  </div>
+                </div>
+
+                <!-- 3. 时间与城市 (扩展预留槽位 B) -->
+                <div class="set-card" data-ext="time">
+                  <div class="set-card-top">
+                    <div class="set-icon-box" style="background:rgba(196,181,253,0.16);color:#C4B5FD;">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                      </svg>
+                    </div>
+                    <span class="set-tag" style="background:rgba(196,181,253,0.16);color:#C4B5FD;">NTP</span>
+                  </div>
+                  <div>
+                    <div class="set-card-title">时间与地区</div>
+                    <div class="set-card-sub">北京(朝阳) · 自动对时</div>
+                  </div>
+                </div>
+
+                <!-- 4. 系统与关于 (扩展预留槽位 C) -->
+                <div class="set-card" data-ext="about">
+                  <div class="set-card-top">
+                    <div class="set-icon-box" style="background:rgba(148,163,184,0.16);color:#CBD5E1;">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>
+                      </svg>
+                    </div>
+                    <span class="set-tag" style="background:rgba(148,163,184,0.16);color:#CBD5E1;">v2.0</span>
+                  </div>
+                  <div>
+                    <div class="set-card-title">关于本机</div>
+                    <div class="set-card-sub">ESP32-C3 · 剩余堆 20KB</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 视图 1: WiFi 搜索与热点列表页 -->
+            <div class="view-layer" id="viewWifiList">
+              <div class="wifi-ctrl-bar">
+                <div class="wifi-sw-group">
+                  <div class="lv-switch on" id="wifiSwitch">
+                    <div class="lv-switch-knob"></div>
+                  </div>
+                  <span class="wifi-sw-label" id="wifiSwLabel">Wi-Fi 已开启</span>
+                </div>
+
+                <div class="wifi-scan-btn" id="btnScanWifi">
+                  <svg class="spin-icon" id="scanIcon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/>
+                  </svg>
+                  <span id="scanBtnText">扫描网络</span>
+                </div>
+              </div>
+
+              <div class="wifi-list-wrap" id="wifiListContainer">
+                <!-- 由 JS 动态渲染热点条目 -->
+              </div>
+            </div>
+
+            <!-- 视图 2: WiFi 密钥输入与软键盘页 -->
+            <div class="view-layer kb-view" id="viewWifiPwd">
+              <div class="pwd-top-box">
+                <div class="pwd-target-row">
+                  <span>连接至热点: <span class="pwd-target-ssid" id="targetSsidText">YF-Home</span></span>
+                  <span id="pwdLenHint">WPA2 · 请输入密钥</span>
+                </div>
+                <div class="pwd-input-row">
+                  <div class="pwd-textarea">
+                    <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                      <span id="pwdDisplayVal">12345678</span><span class="pwd-cursor"></span>
+                    </div>
+                    <div class="pwd-eye-btn" id="btnToggleEye" title="显示/隐藏密码">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="pwd-conn-btn" id="btnDoConnect">连接</div>
+                </div>
+              </div>
+
+              <!-- LVGL 紧凑型软键盘 -->
+              <div class="lv-keyboard" id="lvKeyboard">
+                <!-- 由 JS 动态渲染按键 -->
+              </div>
+            </div>
+
+            <!-- 视图 3: 预留扩展模块展示页 (显示/时间/关于) -->
+            <div class="view-layer" id="viewExtPlaceholder">
+              <div class="ext-card" id="extCardContent">
+                <!-- 由 JS 根据点击的扩展模块渲染 -->
+              </div>
+            </div>
+
+          </div>
+
+          <!-- 浮动通知 Toast -->
+          <div class="toast-msg" id="toastMsg">正在连接 Wi-Fi...</div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- 快捷视图切换芯片 -->
+    <div class="chips">
+      <span class="chip active" data-goto="viewHome">1. 设置主菜单 (2×2可扩展架构)</span>
+      <span class="chip" data-goto="viewWifiList">2. Wi-Fi 扫描与选网列表</span>
+      <span class="chip" data-goto="viewWifiPwd">3. 密码输入与软键盘</span>
+      <span class="chip" data-goto="extDisplay">4. 预留扩展页: 显示与系统信息</span>
+    </div>
+
+    <div class="hint">
+      💡 <b>交互操作指引</b>：点击<b>「无线网络」</b>进入 Wi-Fi 列表 → 点击<b>「扫描网络」</b>搜索周边热点 → 点击任意 Wi-Fi 热点弹出<b>软键盘输入密钥</b> → 点击<b>「连接」</b>验证配网全流程。
+    </div>
+
+    <!-- 嵌入式 EEZ Studio / LVGL 对接规划 -->
+    <div class="spec-box">
+      <h4>🛠️ 嵌入式 LVGL 9.4 + EEZ Studio 控件与架构规划表</h4>
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>视图层级 / 模块</th>
+            <th>EEZ 建议控件 / 原生对象</th>
+            <th>尺寸与坐标 (px)</th>
+            <th>C 语言固件交互逻辑 (`md_display_page_settings.c`)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>设置主页 (2×2 网格)</b></td>
+            <td>4 × <code>lv_obj</code> (共享样式 <code>st_home_cell</code>)</td>
+            <td>Pos:(12, 42), 单卡: 144×88</td>
+            <td>模块化入口设计：后续新增功能仅需绑定新 Sub-Panel 显隐，不破坏主视图</td>
+          </tr>
+          <tr>
+            <td><b>Wi-Fi 开关与扫描栏</b></td>
+            <td><code>lv_switch</code> + <code>lv_btn</code></td>
+            <td>Pos:(12, 42), Size: 296×34</td>
+            <td>触发 <code>vWifiMgr_SetEnable(b_on)</code> 与异步扫描事件 <code>vWifiMgr_StartScan()</code></td>
+          </tr>
+          <tr>
+            <td><b>Wi-Fi 热点滚动列表</b></td>
+            <td><code>lv_obj</code> (Flex Column 纵向滚动)</td>
+            <td>Pos:(12, 84), Size: 296×146</td>
+            <td>固定对象池复用（最多实例化 6 条 <code>wifi_item</code>），避免动态频繁 <code>malloc</code></td>
+          </tr>
+          <tr>
+            <td><b>密钥输入与软键盘</b></td>
+            <td><code>lv_textarea</code> + <code>lv_keyboard</code></td>
+            <td>输入框: 304×36, 键盘: 304×132</td>
+            <td>点击「连接」调用 <code>vWifiMgr_Connect(ssid, pwd)</code>，监听 IP 获取事件更新状态</td>
+          </tr>
+          <tr>
+            <td><b>返回主页2上下文记忆</b></td>
+            <td>顶栏返回按钮 <code>btn_nav_back</code></td>
+            <td>Pos:(6, 4), Size: 48×24</td>
+            <td>在根设置页点击返回时调用 <code>vHomeUi_RequestTile(1)</code> + <code>vDisp_RequestPage(PAGE_ID_WORK)</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function() {
+  // 模拟扫描到的 Wi-Fi 热点池
+  var wifiNetworks = [
+    { ssid: 'YF-Home', band: '2.4G', rssi: -52, secure: true, connected: true, saved: true },
+    { ssid: 'ESP-Lab-2.4G', band: '2.4G', rssi: -60, secure: true, connected: false, saved: true },
+    { ssid: 'Xiaomi_Home_WiFi', band: '2.4G', rssi: -68, secure: true, connected: false, saved: false },
+    { ssid: 'ChinaNet-Guest', band: '2.4G', rssi: -74, secure: false, connected: false, saved: false },
+    { ssid: 'iPhone_Hotspot', band: '2.4G', rssi: -81, secure: true, connected: false, saved: false }
+  ];
+
+  var extraScannedPool = [
+    { ssid: 'TP-LINK_Office', band: '2.4G', rssi: -64, secure: true, connected: false, saved: false },
+    { ssid: 'SmartHome_IoT', band: '2.4G', rssi: -71, secure: true, connected: false, saved: false }
+  ];
+
+  var wifiEnabled = true;
+  var currentView = 'viewHome';
+  var selectedAp = wifiNetworks[1];
+  var pwdString = '88888888';
+  var showPlainPwd = false;
+  var kbUpper = false;
+
+  // DOM 引用
+  var btnNavBack = document.getElementById('btnNavBack');
+  var navBackText = document.getElementById('navBackText');
+  var navTitleText = document.getElementById('navTitleText');
+  var topWifiPill = document.getElementById('topWifiPill');
+  var topWifiText = document.getElementById('topWifiText');
+  var homeWifiBadge = document.getElementById('homeWifiBadge');
+  var homeWifiSub = document.getElementById('homeWifiSub');
+  var wifiListContainer = document.getElementById('wifiListContainer');
+  var wifiSwitch = document.getElementById('wifiSwitch');
+  var wifiSwLabel = document.getElementById('wifiSwLabel');
+  var btnScanWifi = document.getElementById('btnScanWifi');
+  var scanIcon = document.getElementById('scanIcon');
+  var scanBtnText = document.getElementById('scanBtnText');
+  var targetSsidText = document.getElementById('targetSsidText');
+  var pwdDisplayVal = document.getElementById('pwdDisplayVal');
+  var pwdLenHint = document.getElementById('pwdLenHint');
+  var toastMsg = document.getElementById('toastMsg');
+
+  var toastTimer = null;
+  function showToast(text, duration) {
+    toastMsg.textContent = text;
+    toastMsg.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() {
+      toastMsg.classList.remove('show');
+    }, duration || 1800);
+  }
+
+  // 视图路由切换
+  function navigateTo(viewId, customTitle) {
+    var views = ['viewHome', 'viewWifiList', 'viewWifiPwd', 'viewExtPlaceholder'];
+    views.forEach(function(id) {
+      var el = document.getElementById(id);
+      el.classList.remove('active', 'prev');
+      if (id === viewId) {
+        el.classList.add('active');
+      } else if (id === 'viewHome' && viewId !== 'viewHome') {
+        el.classList.add('prev');
+      }
+    });
+    currentView = viewId;
+
+    // 同步顶部导航栏标题与返回文字
+    if (viewId === 'viewHome') {
+      navTitleText.textContent = '系统设置';
+      navBackText.textContent = '主页';
+    } else if (viewId === 'viewWifiList') {
+      navTitleText.textContent = '无线网络 (Wi-Fi)';
+      navBackText.textContent = '设置';
+      renderWifiList();
+    } else if (viewId === 'viewWifiPwd') {
+      navTitleText.textContent = '输入 Wi-Fi 密钥';
+      navBackText.textContent = '列表';
+      renderPwdDisplay();
+      renderKeyboard();
+    } else if (viewId === 'viewExtPlaceholder') {
+      navTitleText.textContent = customTitle || '模块设置';
+      navBackText.textContent = '设置';
+    }
+
+    // 同步底部演示芯片高亮
+    document.querySelectorAll('.chip').forEach(function(chip) {
+      var target = chip.getAttribute('data-goto');
+      chip.classList.toggle('active', target === viewId || (target === 'extDisplay' && viewId === 'viewExtPlaceholder'));
+    });
+  }
+
+  // 顶部返回按钮逻辑
+  btnNavBack.addEventListener('click', function() {
+    if (currentView === 'viewWifiPwd') {
+      navigateTo('viewWifiList');
+    } else if (currentView === 'viewWifiList' || currentView === 'viewExtPlaceholder') {
+      navigateTo('viewHome');
+    } else {
+      showToast('已触发: vHomeUi_RequestTile(1) -> 返回主页2应用网格');
+    }
+  });
+
+  // 同步顶栏与首页卡片的已连接状态
+  function syncConnectedStatus() {
+    var conn = wifiNetworks.find(function(n) { return n.connected; });
+    if (!wifiEnabled) {
+      topWifiPill.classList.add('offline');
+      topWifiText.textContent = '已关闭';
+      homeWifiBadge.textContent = '已关闭';
+      homeWifiBadge.style.color = '#94A3B8';
+      homeWifiBadge.style.background = 'rgba(148,163,184,0.16)';
+      homeWifiSub.textContent = '点击开启无线网络';
+    } else if (conn) {
+      topWifiPill.classList.remove('offline');
+      topWifiText.textContent = conn.ssid;
+      homeWifiBadge.textContent = '已连接';
+      homeWifiBadge.style.color = '#4ADE80';
+      homeWifiBadge.style.background = 'rgba(74,222,128,0.16)';
+      homeWifiSub.textContent = conn.ssid + ' · 信号极佳';
+    } else {
+      topWifiPill.classList.add('offline');
+      topWifiText.textContent = '未连接';
+      homeWifiBadge.textContent = '待连接';
+      homeWifiBadge.style.color = '#FFB74D';
+      homeWifiBadge.style.background = 'rgba(255,183,77,0.16)';
+      homeWifiSub.textContent = '点击搜索并连接 Wi-Fi';
+    }
+  }
+
+  // 渲染 WiFi 列表
+  function renderWifiList() {
+    wifiListContainer.innerHTML = '';
+    if (!wifiEnabled) {
+      wifiListContainer.innerHTML = '<div style="text-align:center;color:#6B7280;font-size:11px;margin-top:48px;">Wi-Fi 已关闭，请先打开上方开关</div>';
+      return;
+    }
+
+    wifiNetworks.forEach(function(item) {
+      var row = document.createElement('div');
+      row.className = 'wifi-item' + (item.connected ? ' connected' : '');
+
+      var lockSvg = item.secure
+        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+        : '<span style="font-size:9px;color:#4ADE80;">开放</span>';
+
+      var subHtml = item.connected
+        ? '<span class="wifi-sub-status">✓ 已连接 · 192.168.1.108</span>'
+        : (item.saved ? '<span style="font-size:9px;color:#9CA3AF;">已保存密码 · 点击连接</span>' : '<span style="font-size:9px;color:#6B7280;">点击输入密码连接</span>');
+
+      row.innerHTML =
+        '<div class="wifi-item-left">' +
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="' + (item.connected ? '#4ADE80' : '#38BDF8') + '" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>' +
+          '<div class="wifi-ssid-block">' +
+            '<div class="wifi-ssid-row">' +
+              '<span class="wifi-ssid">' + item.ssid + '</span>' +
+              '<span class="wifi-band-tag">' + item.band + '</span>' +
+            '</div>' +
+            subHtml +
+          '</div>' +
+        '</div>' +
+        '<div class="wifi-item-right">' +
+          '<span>' + item.rssi + 'dBm</span>' +
+          lockSvg +
+        '</div>';
+
+      row.addEventListener('click', function() {
+        selectedAp = item;
+        if (!item.secure) {
+          // 开放网络直接连接
+          connectToAp(item);
+        } else {
+          targetSsidText.textContent = item.ssid;
+          pwdString = item.saved ? '88888888' : '';
+          navigateTo('viewWifiPwd');
+        }
+      });
+
+      wifiListContainer.appendChild(row);
+    });
+  }
+
+  // Wi-Fi 开关切换
+  wifiSwitch.addEventListener('click', function() {
+    wifiEnabled = !wifiEnabled;
+    wifiSwitch.classList.toggle('on', wifiEnabled);
+    wifiSwLabel.textContent = wifiEnabled ? 'Wi-Fi 已开启' : 'Wi-Fi 已关闭';
+    syncConnectedStatus();
+    renderWifiList();
+  });
+
+  // 扫描网络按钮
+  btnScanWifi.addEventListener('click', function() {
+    if (!wifiEnabled) {
+      showToast('请先开启 Wi-Fi 开关');
+      return;
+    }
+    scanIcon.classList.add('spinning');
+    scanBtnText.textContent = '扫描中...';
+    showToast('正在扫描周边 2.4G 频段热点...');
+
+    setTimeout(function() {
+      scanIcon.classList.remove('spinning');
+      scanBtnText.textContent = '扫描网络';
+      if (extraScannedPool.length > 0) {
+        var nextAp = extraScannedPool.shift();
+        wifiNetworks.push(nextAp);
+      }
+      // 模拟信号小幅波动
+      wifiNetworks.forEach(function(n) {
+        n.rssi = Math.min(-45, Math.max(-88, n.rssi + (Math.floor(Math.random() * 5) - 2)));
+      });
+      renderWifiList();
+      showToast('扫描完成，共发现 ' + wifiNetworks.length + ' 个可用网络');
+    }, 700);
+  });
+
+  // 密码显示与掩码
+  function renderPwdDisplay() {
+    if (showPlainPwd) {
+      pwdDisplayVal.textContent = pwdString;
+    } else {
+      pwdDisplayVal.textContent = pwdString.replace(/./g, '•');
+    }
+    if (pwdString.length < 8) {
+      pwdLenHint.textContent = '需满8位 (' + pwdString.length + '/8)';
+      pwdLenHint.style.color = '#FFB74D';
+    } else {
+      pwdLenHint.textContent = '密钥长度合规 (' + pwdString.length + '位)';
+      pwdLenHint.style.color = '#4ADE80';
+    }
+  }
+
+  var eyeOpenSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var eyeCloseSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  document.getElementById('btnToggleEye').addEventListener('click', function() {
+    showPlainPwd = !showPlainPwd;
+    this.innerHTML = showPlainPwd ? eyeOpenSvg : eyeCloseSvg;
+    renderPwdDisplay();
+  });
+
+  // 渲染紧凑型软键盘
+  function renderKeyboard() {
+    var kb = document.getElementById('lvKeyboard');
+    var rows = kbUpper ? [
+      ['1','2','3','4','5','6','7','8','9','0'],
+      ['Q','W','E','R','T','Y','U','I','O','P'],
+      ['A','S','D','F','G','H','J','K','L','@'],
+      ['a/A','Z','X','C','V','B','N','M','⌫','OK']
+    ] : [
+      ['1','2','3','4','5','6','7','8','9','0'],
+      ['q','w','e','r','t','y','u','i','o','p'],
+      ['a','s','d','f','g','h','j','k','l','_'],
+      ['A/a','z','x','c','v','b','n','m','⌫','OK']
+    ];
+
+    kb.innerHTML = '';
+    rows.forEach(function(r) {
+      var rowEl = document.createElement('div');
+      rowEl.className = 'kb-row';
+      r.forEach(function(k) {
+        var keyEl = document.createElement('div');
+        keyEl.className = 'kb-key';
+        if (k === 'A/a' || k === 'a/A' || k === '⌫') keyEl.classList.add('fn-key');
+        if (k === 'OK') keyEl.classList.add('ok-key');
+        keyEl.textContent = k;
+
+        keyEl.addEventListener('click', function() {
+          if (k === 'A/a' || k === 'a/A') {
+            kbUpper = !kbUpper;
+            renderKeyboard();
+          } else if (k === '⌫') {
+            pwdString = pwdString.slice(0, -1);
+            renderPwdDisplay();
+          } else if (k === 'OK') {
+            triggerConnect();
+          } else {
+            if (pwdString.length < 24) {
+              pwdString += k;
+              renderPwdDisplay();
+            }
+          }
+        });
+        rowEl.appendChild(keyEl);
+      });
+      kb.appendChild(rowEl);
+    });
+  }
+
+  function connectToAp(ap) {
+    showToast('正在连接至 ' + ap.ssid + ' 并请求 DHCP IP...');
+    setTimeout(function() {
+      wifiNetworks.forEach(function(n) { n.connected = false; });
+      ap.connected = true;
+      ap.saved = true;
+      // 将已连接热点置顶
+      wifiNetworks = [ap].concat(wifiNetworks.filter(function(n) { return n.ssid !== ap.ssid; }));
+      syncConnectedStatus();
+      navigateTo('viewWifiList');
+      showToast('✓ 已成功连接至 ' + ap.ssid);
+    }, 650);
+  }
+
+  function triggerConnect() {
+    if (pwdString.length < 8) {
+      showToast('⚠️ WPA2 密码长度至少需要 8 位字符');
+      return;
+    }
+    connectToAp(selectedAp);
+  }
+
+  document.getElementById('btnDoConnect').addEventListener('click', triggerConnect);
+
+  // 入口卡片绑定
+  document.getElementById('cardGoWifi').addEventListener('click', function() {
+    navigateTo('viewWifiList');
+  });
+
+  // 预留扩展卡片展示
+  function renderExtModule(type) {
+    var box = document.getElementById('extCardContent');
+    if (type === 'display') {
+      box.innerHTML =
+        '<div>' +
+          '<div class="ext-row"><span>屏幕背光亮度 (PWM)</span><div class="lv-slider"><div class="lv-slider-fill"></div></div></div>' +
+          '<div class="ext-row"><span>无操作自动息屏</span><span style="color:#38BDF8;font-weight:600;">3 分钟 ›</span></div>' +
+          '<div class="ext-row"><span>深色主题模式</span><span style="color:#4ADE80;">常开 (默认)</span></div>' +
+        '</div>' +
+        '<div style="font-size:10px;color:#6B7280;text-align:center;">预留扩展子页 · 可直接挂载在设置中心框架下</div>';
+      navigateTo('viewExtPlaceholder', '显示与亮度');
+    } else if (type === 'time') {
+      box.innerHTML =
+        '<div>' +
+          '<div class="ext-row"><span>气象定位城市</span><span style="color:#38BDF8;font-weight:600;">北京 (朝阳) ›</span></div>' +
+          '<div class="ext-row"><span>SNTP 网络自动对时</span><span style="color:#4ADE80;">ntp.aliyun.com</span></div>' +
+          '<div class="ext-row"><span>时区设置</span><span style="color:#9CA3AF;">UTC+08:00</span></div>' +
+        '</div>' +
+        '<div style="font-size:10px;color:#6B7280;text-align:center;">预留扩展子页 · 与天气页共享城市配置快照</div>';
+      navigateTo('viewExtPlaceholder', '时间与地区');
+    } else {
+      box.innerHTML =
+        '<div>' +
+          '<div class="ext-row"><span>硬件主控与屏幕</span><span style="color:#9CA3AF;">ESP32-C3 · ST7789</span></div>' +
+          '<div class="ext-row"><span>UI 架构与版本</span><span style="color:#38BDF8;">LVGL 9.4 · EEZ v2.0</span></div>' +
+          '<div class="ext-row"><span>实时空闲堆内存</span><span style="color:#4ADE80;">20.4 KB (安全)</span></div>' +
+        '</div>' +
+        '<div style="font-size:10px;color:#6B7280;text-align:center;">预留扩展子页 · 只读消费 DispDataSnapshot_T</div>';
+      navigateTo('viewExtPlaceholder', '关于本机');
+    }
+  }
+
+  document.querySelectorAll('.set-card[data-ext]').forEach(function(card) {
+    card.addEventListener('click', function() {
+      renderExtModule(card.getAttribute('data-ext'));
+    });
+  });
+
+  // 底部演示芯片快捷跳转
+  document.querySelectorAll('.chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+      var target = chip.getAttribute('data-goto');
+      if (target === 'extDisplay') {
+        renderExtModule('display');
+      } else {
+        navigateTo(target);
+      }
+    });
+  });
+
+  // 初始化渲染
+  syncConnectedStatus();
+  renderWifiList();
+})();
+</script>
+
+</body>
+</html>

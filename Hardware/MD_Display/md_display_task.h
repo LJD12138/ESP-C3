@@ -56,6 +56,9 @@ extern const DispPage_T G_tPageWork;        /* 主工作页 */
 extern const DispPage_T G_tPageClosing;     /* 关机中页 */
 extern const DispPage_T G_tPageShutDown;    /* 关机状态页 */
 extern const DispPage_T G_tPageFault;       /* 故障专用页 */
+extern const DispPage_T G_tPageWeather;     /* 天气应用页 */
+extern const DispPage_T G_tPageSettings;    /* 系统设置与 WiFi 配网页 */
+extern const DispPage_T G_tPageClock;       /* 时钟与番茄钟专注应用页 */
 
 #if (boardUPDATE)
 extern const DispPage_T G_tPageUpdate;      /* 升级页 */

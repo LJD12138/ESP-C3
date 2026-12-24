@@ -1,0 +1,9 @@
+设计稿,分组,素材,类型,尺寸,帧,相对路径
+settings_app_ui_design_v1.0.html,设置首页,WiFi图标,静态,20x20,1/1,ic_set_wifi.png
+settings_app_ui_design_v1.0.html,设置首页,显示亮度,静态,20x20,1/1,ic_set_display.png
+settings_app_ui_design_v1.0.html,设置首页,时间地区,静态,20x20,1/1,ic_set_time.png
+settings_app_ui_design_v1.0.html,设置首页,关于本机,静态,20x20,1/1,ic_set_about.png
+settings_app_ui_design_v1.0.html,配网控制,扫描网络,静态,16x16,1/1,ic_scan.png
+settings_app_ui_design_v1.0.html,密码输入,开眼显示,静态,14x14,1/1,ic_eye_open.png
+settings_app_ui_design_v1.0.html,密码输入,闭眼隐藏,静态,14x14,1/1,ic_eye_close.png
+settings_app_ui_design_v1.0.html,热点列表,加密挂锁,静态,12x12,1/1,ic_lock.png

@@ -9,6 +9,7 @@ set(SRCS
     "lv_port_indev.c"
     "md_display_data.c"
     "md_display_err.c"
+    "uni_disp_port.c"
     "md_display_page_init.c"
     "md_display_page_boot.c"
     "md_display_page_work.c"
@@ -17,6 +18,9 @@ set(SRCS
     "md_display_page_fault.c"
     "md_display_page_update.c"
     "md_display_page_eng.c"
+    "md_display_page_weather.c"
+    "md_display_page_settings.c"
+    "md_display_page_clock.c"
 )
 
 # 包含 eez_ui 与 user_ui 目录下的所有源文件
@@ -35,6 +39,7 @@ idf_component_register(
         "user_ui"
     REQUIRES
         driver
+        esp_driver_ledc
         esp_lcd
         freertos
         main
@@ -45,4 +50,5 @@ idf_component_register(
         lambage__esp_lcd_touch_ft6336u
         BSP
         WiFi
+        esp_wifi
 )

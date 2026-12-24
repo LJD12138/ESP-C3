@@ -58,6 +58,16 @@ static void v_page_work_enter(void)
     if (lv_screen_active() != objects.main_work)
         vDisp_LoadScreen(SCREEN_ID_MAIN_WORK);
 
+    /* 初始化主页状态与控件事件 */
+    vHomeUi_Init();
+
+    /* 应用页返回: 导航参数 1 表示回到应用网格 Tile 1 (PagePop/RequestPageEx 结果回传) */
+    if (ulDisp_GetNavParam() == 1U)
+        vHomeUi_RequestTile(1U);
+
+    /* 处理跨任务/跨页面切页请求 (如从设置/天气应用页返回时直达应用网格 Tile 1) */
+    vHomeUi_PollRequest();
+
     /* 抓取一次快照用于首帧静态渲染 */
     vDisp_DataCaptureSnapshot(&t_snapshot);
 

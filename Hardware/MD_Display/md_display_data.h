@@ -47,6 +47,34 @@ extern "C" {
 #define			DISP_SYSERR_BIT_TASK_FAULT				(1U << 9)	/* 任务初始化/创建失败 */
 
 //****************************************************Types*********************************************************************//
+/*----------------页面/场景 ID 集 (通用件 opaque 契约 DispPageId_E/DispScene_E=uint8_t 的本工程取值)----------------*/
+typedef enum
+{
+	PAGE_ID_INIT = 0,		/* 初始化页面 (预留: 不显示) */
+	PAGE_ID_BOOT,			/* 开机/自检页面 */
+	PAGE_ID_WORK,			/* 正常运行主页面 */
+	PAGE_ID_FAULT,			/* 故障告警专用页/弹窗 */
+	PAGE_ID_ENG_MODE,		/* 工程师模式/校准页 */
+	PAGE_ID_UPDATE,			/* 固件升级进度页 */
+	PAGE_ID_CLOSING,		/* 关机动画/提示页 */
+	PAGE_ID_SHUT_DOWN,		/* 关机状态页面 (预留: 不显示) */
+	PAGE_ID_APP_WEATHER,	/* 天气应用专属页面 */
+	PAGE_ID_APP_SETTINGS,	/* 系统设置与 WiFi 配网页面 */
+	PAGE_ID_APP_CLOCK,		/* 时钟与番茄钟专注应用页面 */
+	PAGE_ID_MAX				/* 项目页面数哨兵: 必须小于 dispPAGE_REG_MAX, 勿删 */
+}MDPageId_E;
+
+typedef enum
+{
+	DISP_SCENE_NONE = 0,		/* 无映射: 保持当前场景 (DS_ERR/未知状态) */
+	DISP_SCENE_INIT,			/* 初始化场景 (单步): 系统就绪前常驻 INIT 页 (未就绪门控) */
+	DISP_SCENE_POWER_ON,		/* 开机场景: BOOT -> WORK */
+	DISP_SCENE_POWER_OFF,		/* 关机场景: CLOSING -> SHUT_DOWN */
+	DISP_SCENE_UPDATE,			/* 升级场景 (单步) */
+	DISP_SCENE_ENG,				/* 工程模式场景 (单步) */
+	DISP_SCENE_MAX
+}MDSceneId_E;
+
 /* 天气类型枚举 */
 typedef enum
 {
@@ -61,10 +89,49 @@ typedef enum
 	WEATHER_MAX
 }Weather_E;
 
+/* 逐时趋势微节点 (5 个代表时段: 现在, +3h, +6h, +9h, +12h 或固定代表时刻) */
+typedef struct
+{
+	uint8_t				ucHour;				/* 时刻 (0~23, 0xFF表示"现在") */
+	int16_t				sTempX10;			/* 气温×0.1℃ */
+	uint8_t				ucWeatherCode;		/* WMO 天气编码 */
+}WeatherHourlyNode_T;
+
+/* 3 日预报条目 */
+typedef struct
+{
+	int16_t				sMinTempX10;		/* 最低气温×0.1℃ */
+	int16_t				sMaxTempX10;		/* 最高气温×0.1℃ */
+	uint8_t				ucWeatherCode;		/* WMO 天气编码 */
+	char				saDesc[32];			/* 简要特征，如 "晴朗升温 · 紫外线中等" */
+}WeatherDailyNode_T;
+
+/* WiFi 扫描与连接状态 */
+#define			dispWIFI_MAX_SCAN_ITEMS					(6U)	/* UI 固定复用 6 个热点槽位 */
+
+typedef enum
+{
+	WIFI_CONN_IDLE = 0,
+	WIFI_CONN_SCANNING,	/* 正在扫描 */
+	WIFI_CONN_CONNECTING,	/* 正在握手获取 IP */
+	WIFI_CONN_CONNECTED,	/* 已成功连接 */
+	WIFI_CONN_FAILED_AUTH,	/* 密码错误或鉴权失败 */
+	WIFI_CONN_FAILED_TIMEOUT,	/* 连接超时 */
+}WifiConnState_E;
+
+typedef struct
+{
+	char				saSsid[33];			/* 热点名称 (UTF-8, 最长32+1) */
+	int8_t				cRssi;				/* 信号强度 dBm (-100 ~ 0) */
+	uint8_t				ucAuthMode;			/* 认证模式 (0=开放, 3=WPA2 等) */
+	bool				bSecure;			/* true=加密(非开放), false=开放 */
+	bool				bConnected;			/* 是否为当前已连接热点 */
+}WifiApNode_T;
+
 /* 统一显示数据原子快照结构体 */
 struct DispDataSnapshot_T
 {
-	uint8_t				ucDevState;				/* 设备运行状态 (状态路由依据, 见 eDisp_MapDevStateToPage) */
+	uint8_t				ucDevState;				/* 设备运行状态 (场景路由依据, 见 eDisp_MapDevStateToScene) */
 	uint8_t				ucSoc;					/* 电池剩余百分比 (0~100) */
 	uint8_t				ucChgState;				/* 充电状态: 0=未充, 1=慢充, 2=快充 */
 	uint16_t			usInPwr;				/* 当前总输入功率 (W) */
@@ -93,6 +160,28 @@ struct DispDataSnapshot_T
 	uint8_t				eWeather;				/* Weather_E */
 	int16_t				sWeatherTempX10;		/* 室外天气气温×0.1℃ */
 	char				saWeatherDesc[16];		/* 中文天气描述 (如 "晴", "多云", "阴", "小雨") */
+	char				saWeatherCity[32];		/* 城市显示名称 (如 "深圳" 或 "北京") */
+
+	/* ---- 天气应用 UI 扩展字段 (追加于主页既有字段之后) ---- */
+	int16_t				sWeatherFeelsTempX10;	/* 体感温度×0.1℃ */
+	int16_t				sWeatherTempMinX10;		/* 当天最低气温×0.1℃ */
+	int16_t				sWeatherTempMaxX10;		/* 当天最高气温×0.1℃ */
+	uint16_t			usWindSpeedX10;			/* 风速×0.1 km/h */
+	int16_t				sWindDirection;			/* 风向角 0~360° */
+	uint8_t				ucOutdoorHumi;			/* 室外相对湿度 0~100 %RH */
+	uint16_t			usPressureHpa;			/* 大气压强 hPa */
+	bool				bIsDay;					/* 昼夜标志 (true=白天, false=夜间) */
+	WeatherHourlyNode_T	taHourly[5];			/* 24H 5 个代表节点 */
+	WeatherDailyNode_T	taDaily[3];				/* 未来 3 日预报 */
+
+	/* ---- 系统设置与 WiFi 配网 UI 扩展字段 ---- */
+	bool				bWifiEnabled;			/* WiFi 总开关状态 */
+	uint8_t				eWifiState;				/* 当前 WiFi 状态机 (WifiConnState_E) */
+	uint8_t				ucWifiApCount;			/* 实际扫描到的有效热点数 (0~6) */
+	uint8_t				ucWifiListSeq;			/* 列表更新序列号 (变化时触发 UI 重绘) */
+	char				saConnectedSsid[33];	/* 当前已连接的 SSID (未连接为空) */
+	char				saLocalIp[16];			/* 本地 IPv4 地址，如 "192.168.1.108" */
+	WifiApNode_T		taWifiApList[dispWIFI_MAX_SCAN_ITEMS];
 };
 
 //****************************************************Globals*******************************************************************//
@@ -101,6 +190,29 @@ struct DispDataSnapshot_T
 void vDisp_DataSetEnv(int16_t s_temp_x10, uint8_t uc_humi);
 void vDisp_DataSetNetTime(uint8_t h, uint8_t m, uint8_t s);
 void vDisp_DataSetWeather(Weather_E e_weather);
+void vDisp_DataSetWifiState(bool b_enabled, uint8_t uc_state, const char *pc_ip);
+
+/*----------------框架数据钩子 (DispOps_T 装配)----------------*/
+/* 快照获取 (仅显示任务调用): 项目持有快照缓冲, 框架只读指针, 不做栈拷贝 */
+const DispDataSnapshot_T *pDisp_DataSnapshot(void);
+
+/* 读取快照中的设备状态 (DispOps_T.ucGetDevState 实现) */
+uint8_t ucDisp_DataGetDevState(const DispDataSnapshot_T *p_snapshot);
+
+/* 快照捕获 (项目件内部: 页面首帧渲染前抓取一次完整快照) */
+void vDisp_DataCaptureSnapshot(DispDataSnapshot_T *p_snapshot);
+
+/* 息屏倒计时生效判定 (DispOps_T.bAutoOffArmed 实现) */
+bool bDisp_DataAutoOffArmed(uint8_t uc_dev_state);
+
+/* 设备状态 -> 场景 映射 (overlay 触发状态返回 dispSCENE_NONE, 由框架 overlay 电平评估处理) */
+DispScene_E eDisp_MapDevStateToScene(uint8_t uc_dev_state);
+
+/* 场景 -> 步骤表 查询 (返回表首地址, 步数经 p_num 回填; 无效场景返回 NULL) */
+const DispFlowStep_T *pDisp_GetSceneSteps(DispScene_E e_scene, uint8_t *p_num);
+
+/* 场景入口步选择 (处理"关机后再开机跳过 INIT""工程/升级退回直接进 WORK"等边界) */
+uint8_t ucDisp_SceneEntryStep(DispScene_E e_scene, const DispDataSnapshot_T *p_snapshot);
 
 #endif  /* boardDISPLAY_EN */
 

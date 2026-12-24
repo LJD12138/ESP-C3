@@ -92,13 +92,85 @@ static void prv_vUpdatePageDots(void);
  * 输出参数    : 无
  * 返回值      : 无
  ************************************************************************************************************************/
+#include "uni_disp_core.h"
+
+static void prv_vAppCellWeatherClickCb(lv_event_t *e)
+{
+	(void)e;
+
+	/* 页内钻取: 当前工作页入栈, 天气页返回时经 PagePop 恢复; 栈满则退化为显式导航 */
+	if (!bDisp_PagePush(PAGE_ID_APP_WEATHER, 0U))
+		vDisp_RequestPage(PAGE_ID_APP_WEATHER);
+}
+
+static void prv_vAppCellClockClickCb(lv_event_t *e)
+{
+	(void)e;
+
+	/* 页内钻取: 当前工作页入栈, 时钟页返回时经 PagePop 恢复; 栈满则退化为显式导航 */
+	if (!bDisp_PagePush(PAGE_ID_APP_CLOCK, 0U))
+		vDisp_RequestPage(PAGE_ID_APP_CLOCK);
+}
+
+static void prv_vAppCellSettingsClickCb(lv_event_t *e)
+{
+	(void)e;
+
+	/* 页内钻取: 当前工作页入栈, 设置页返回时经 PagePop 恢复; 栈满则退化为显式导航 */
+	if (!bDisp_PagePush(PAGE_ID_APP_SETTINGS, 0U))
+		vDisp_RequestPage(PAGE_ID_APP_SETTINGS);
+}
+
+static void prv_vAppCellWifiClickCb(lv_event_t *e)
+{
+	(void)e;
+
+	/* 快捷直达: 打开系统设置并直达 WiFi 选网与扫描子视图 (参数 1 = SET_VIEW_WIFI_LIST) */
+	if (!bDisp_PagePush(PAGE_ID_APP_SETTINGS, 1U))
+		vDisp_RequestPageEx(PAGE_ID_APP_SETTINGS, 1U);
+}
+
+static void prv_vAppCellAboutClickCb(lv_event_t *e)
+{
+	(void)e;
+
+	/* 快捷直达: 打开系统设置并直达关于本机子视图 (参数 5 = SET_VIEW_ABOUT) */
+	if (!bDisp_PagePush(PAGE_ID_APP_SETTINGS, 5U))
+		vDisp_RequestPageEx(PAGE_ID_APP_SETTINGS, 5U);
+}
+
 void vHomeUi_Init(void)
 {
-	s_uc_req_tile        = 0xFF;
 	s_b_home_anim_active = false;
 	s_ul_last_anim_tick  = 0;
 	s_uc_anim_frame_idx  = 0;
 	s_e_current_weather  = WEATHER_SUNNY;
+
+	static bool s_b_events_bound = false;
+	if (!s_b_events_bound)
+	{
+		if (objects.app_cell_0 != NULL)
+		{
+			lv_obj_add_event_cb(objects.app_cell_0, prv_vAppCellSettingsClickCb, LV_EVENT_CLICKED, NULL);
+		}
+		if (objects.app_cell_1 != NULL)
+		{
+			lv_obj_add_event_cb(objects.app_cell_1, prv_vAppCellClockClickCb, LV_EVENT_CLICKED, NULL);
+		}
+		if (objects.app_cell_2 != NULL)
+		{
+			lv_obj_add_event_cb(objects.app_cell_2, prv_vAppCellWeatherClickCb, LV_EVENT_CLICKED, NULL);
+		}
+		if (objects.app_cell_3 != NULL)
+		{
+			lv_obj_add_event_cb(objects.app_cell_3, prv_vAppCellWifiClickCb, LV_EVENT_CLICKED, NULL);
+		}
+		if (objects.app_cell_4 != NULL)
+		{
+			lv_obj_add_event_cb(objects.app_cell_4, prv_vAppCellAboutClickCb, LV_EVENT_CLICKED, NULL);
+		}
+		s_b_events_bound = true;
+	}
 }
 
 /***********************************************************************************************************************
@@ -259,8 +331,8 @@ void vHomeUi_Update(const DispDataSnapshot_T *p_data)
 
 		set_var_home_net_sync("已同步");
 
-		if (objects.net_sync_dot != NULL)
-			lv_obj_set_style_bg_color(objects.net_sync_dot, lv_color_hex(0x4ade80), LV_PART_MAIN | LV_STATE_DEFAULT);
+		if (objects.mian_sync_badge__weather_sync_dot != NULL)
+			lv_obj_set_style_bg_color(objects.mian_sync_badge__weather_sync_dot, lv_color_hex(0x4ade80), LV_PART_MAIN | LV_STATE_DEFAULT);
 
 		if ((objects.obj0__nav_date != NULL) && (p_data->ucLocalMon > 0))
 		{
@@ -274,8 +346,8 @@ void vHomeUi_Update(const DispDataSnapshot_T *p_data)
 		set_var_home_net_time("--:--:--");
 		set_var_home_net_sync("未同步");
 
-		if (objects.net_sync_dot != NULL)
-			lv_obj_set_style_bg_color(objects.net_sync_dot, lv_color_hex(0x5a6068), LV_PART_MAIN | LV_STATE_DEFAULT);
+		if (objects.mian_sync_badge__weather_sync_dot != NULL)
+			lv_obj_set_style_bg_color(objects.mian_sync_badge__weather_sync_dot, lv_color_hex(0x5a6068), LV_PART_MAIN | LV_STATE_DEFAULT);
 
 		if (objects.obj0__nav_date != NULL)
 			lv_label_set_text(objects.obj0__nav_date, "--/-- --");
@@ -443,7 +515,7 @@ void vHomeUi_PollRequest(void)
 	{
 		s_uc_req_tile = 0xFF;
 		if (req < homeuiTILE_COUNT)
-			bHomeUi_SetTile(req, true);
+			bHomeUi_SetTile(req, false);
 	}
 }
 

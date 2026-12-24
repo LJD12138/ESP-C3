@@ -30,6 +30,7 @@ static void v_page_boot_enter(void);
 static void v_page_boot_exit(void);
 static void v_page_boot_update(const DispDataSnapshot_T *p_data, bool b_force);
 static bool b_page_boot_event(DispEvent_E e_event, uint32_t ul_param);
+static bool b_page_boot_done(void);
 
 
 const DispPage_T G_tPageBoot =
@@ -39,6 +40,7 @@ const DispPage_T G_tPageBoot =
 	.vOnExit     = v_page_boot_exit,
     .vOnUpdate   = v_page_boot_update,
     .bOnEvent    = b_page_boot_event,
+    .bOnDone     = b_page_boot_done,
     .usRefreshMs = 33,
 };
 
@@ -117,6 +119,18 @@ static bool b_page_boot_event(DispEvent_E e_event, uint32_t ul_param)
     (void)e_event;
     (void)ul_param;
     return false;   /* 透传框架默认处理 */
+}
+
+/***********************************************************************************************************************
+ * 函数功能    : 开机页内在流程完成判定
+ * 说明(备注)  : 进度条走满后自报完成; 与场景步骤 bDone(DS_WORK) 与合成后推进至 WORK 步
+ * 传入参数    : 无
+ * 输出参数    : 无
+ * 返回值      : true: 开机动画已完成
+ ************************************************************************************************************************/
+static bool b_page_boot_done(void)
+{
+    return (s_uc_loading_step >= 100U);
 }
 
 #endif  /* boardDISPLAY_EN */

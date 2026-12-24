@@ -1,326 +1,219 @@
 # EEZ Studio + UniDisplay 显示任务架构详解
 
-> 参考实现：HS800 APP 工程 `APP\Hardware\MD_Display` + `APP\Middlewares\UniDisplay`。
+> 参考实现：ESP-C3 工程 `Hardware\MD_Display` + `Middlewares\UniDisplay`（同构参考：HS800 APP）。
 > 本文档是 SKILL.md 的深度参考，含目录职责、设计依据、关键代码模式与移植清单。
-> 架构版本：2026-10（P1 通用件解耦 + P2 快照消费收敛 + P3~P6 治理项已落地）。
+> 架构版本：2026-10-19（通用件按域拆分 + `DispOps_T` 收敛 + 场景流程 + 页面栈/导航参数；
+> 同日通用性增强：容量宏可覆盖 + 裁剪开关 `boardDISP_SCENE_EN`/`boardDISP_NAV_STACK_EN` + 页面上下文 `pUser` + 切页钩子 `vOnPageSwitch` + 事件溢出计数 + `usDisp_EnginePoll` 返回轮询间隔）。
 
 ## 1. 目录结构与职责
 
 ```
-APP/
-├── Middlewares/UniDisplay/               # 通用件（跨项目复用；core/page/event 零项目依赖）
-│   ├── uni_disp_core.c/.h                # 调度引擎：页面注册表/状态路由/弹窗栈/背光息屏/EnginePoll
-│   ├── uni_disp_page.h                   # 页面契约：DispPageId_E / DispPage_T / 三个数据钩子声明
-│   ├── uni_disp_event.c/.h               # 事件总线：静态环形队列（深度 4, DispEvent_E / DispEventMsg_T）
-│   └── uni_disp_port.c/.h                # 移植层：临界区 + 任务唤醒钩子 + 项目适配原语（唯一项目耦合点）
-│
-└── Hardware/MD_Display/                  # 项目件（HS800 业务，移植时按此骨架重建）
-    ├── md_display_task.c/.h              # 任务外壳：cDisp_TaskInit 建任务/页面静态注册/记忆参数/低功耗
-    ├── md_display_data.c/.h              # 数据快照池：DispDataSnapshot_T + 端口位图 + 状态路由表 + 息屏判定
-    ├── md_display_api.c/.h               # 显示 API：vDisp_Init/vDisp_LoadScreen/vDisp_UiRefresh(渲染出口)
-    ├── md_display_iface.c/.h             # 硬件接口：SPI(软/硬)+DMA、GPIO 宏、ST7789 写命令原语
-    ├── lv_port_disp.c/.h                 # LVGL 显示驱动注册（双缓冲 + DMA + 信号量同步）
-    ├── md_display_err.c                  # 错误码轮显逻辑（usDisp_ErrCodeDisplay）
-    ├── md_display_page_init.c            # 初始化页（首帧置系统就绪标志, 经 port 判定解锁路由）
-    ├── md_display_page_boot.c            # 开机步进动画页
-    ├── md_display_page_work.c            # 主工作页（EEZ 屏 + user_ui 混合渲染的样板）
-    ├── md_display_page_fault.c           # 故障弹窗页（Push/Pop 模式样板）
-    ├── md_display_page_closing.c         # 关机动画页（1500ms 展示后自动息屏）
-    ├── md_display_page_shut_down.c       # 关机状态页（预留，不显示）
-    ├── md_display_page_update.c          # 固件升级进度页（状态机 + 信息面板）
-    ├── md_display_page_eng.c             # 工程模式页（纯 user_ui 动态创建/删除样板）
-    │
-    ├── eez_project/                      # EEZ Studio 设计源（人维护）
-    │   ├── eez_project.eez-project       # EEZ Studio 工程文件（UI 设计源）
-    │   ├── Image/                        # 图片资源（PNG 源）
-    │   ├── fonts/                        # 字体源（TTF/OTF + 生成的 .c）
-    │   ├── gen_eng_mode.js               # 复杂界面脚本生成 EEZ 工程的模式（Node）
-    │   └── *.md                          # UI 重构设计文档
-    │
-    ├── eez_ui/                           # EEZ Studio 生成件（只读！构建即覆盖）
-    │   ├── .eez-project-build            # 生成文件清单（manifest，判定哪些文件会被覆盖）
-    │   ├── ui.c/.h                       # ui_init/ui_tick/loadScreen
-    │   ├── screens.c/.h                  # 屏幕对象与控件树（objects_t 全局对象表）
-    │   ├── vars.h                        # Native 变量 get/set 声明（生成）
-    │   ├── vars.c                        # Native 变量实现（手写！不在清单内，唯一例外）
-    │   ├── actions.h / structs.h         # 动作/结构（生成，本工程为空壳）
-    │   ├── styles.c/.h, images.c/.h, fonts.h
-    │   └── ui_font_*.c, ui_image_*.c     # 生成的字体/图片资源数组
-    │
-    └── user_ui/                          # 用户自绘件（手写，永不被覆盖）
-        ├── main_1_ui.c/.h                # 主工作界面：EEZ 变量桥 + 位图显隐 + 动画编排（快照消费样板）
-        ├── energy_ring.c/.h              # 能量环组件（纯 LVGL 自绘）
-        ├── img_breath.c/.h               # 电量呼吸动画组件（ManualTick 模式）
-        └── eng_mode_ui.c/.h              # 工程模式 UI（Create/Tick/Delete 三段式）
+Middlewares/UniDisplay/                  # 通用件（跨项目复用；零项目依赖）
+├── uni_disp_core.c/.h                   # 五步轮询引擎 + DispOps_T 注册/获取 + 事件默认处理
+├── uni_disp_scene.c/.h                  # 场景状态机（唯一导航权威）
+├── uni_disp_nav.c/.h                    # 页面注册表/页面表批量注册/导航/页面栈/导航参数
+├── uni_disp_power.c/.h                  # 背光息屏/显示活动判定/强制刷新标志
+├── uni_disp_event.c/.h                  # 事件总线：静态环形队列（深度 dispEVT_QUEUE_DEPTH，默认 4 可覆盖）+ 溢出计数
+└── uni_disp_page.h                      # 页面/场景/DispOps_T 契约 + 通用哨兵/容量宏/裁剪开关（均可被 board 头覆盖）
+
+Hardware/MD_Display/                     # 项目件（ESP-C3 业务）
+├── uni_disp_port.c/.h                   # 项目适配原语：临界区/tick/任务唤醒/背光/overlay
+├── md_display_task.c/.h                 # 任务外壳：DispOps_T 装配 + 页面表 + 任务创建
+├── md_display_data.c/.h                 # 快照池 + 页面/场景枚举 + 场景步骤表
+├── md_display_api.c/.h                  # vDisp_Init/LoadScreen/UiRefresh/UiPump
+├── md_display_iface.c/.h                # 硬件接口：SPI/GPIO/ST7789 原语
+├── lv_port_disp.c/.h + lv_port_indev.c/.h
+├── md_display_err.c                     # 错误码轮显
+├── md_display_page_*.c                  # 页面实现（init/boot/work/fault/closing/...）
+├── eez_esp_c3_project/                  # EEZ Studio 设计源（人维护）
+├── eez_ui/                              # EEZ Studio 生成件（只读，vars.c 例外）
+└── user_ui/                             # 用户自绘件（手写，永不被覆盖）
 ```
 
-> BOOT 工程存在同构独立副本（`BOOT\Hardware\MD_Display`，仅 init/update 页等精简集），独立演化、互不引用，修改 APP 架构时不自动同步。
+## 2. 数据流
 
-## 2. 设计依据（为什么这么分）
+```
+其他任务（Sys/Key/WiFi/Print/Update）
+   │  bDisp_PostEvent / vDisp_RequestPage / vDisp_RequestPageEx / bDisp_Switch / vDisp_TickTimer
+   ▼
+md_display_task.c（FreeRTOS 任务，帧周期补偿等待）
+   └─ usDisp_EnginePoll()（返回建议下次轮询间隔 ms，任务直接用作帧节拍）
+        1. pDisp_DataSnapshot() 取项目常驻快照指针（设备状态提取一次，电源/场景共用）
+        2. vDisp_SceneSchedule(p_snapshot, uc_dev_state) 场景调度（overlay → 场景边界 → 步骤推进）
+        3. 事件分发（页面 bOnEvent → 框架默认；队满丢弃计 ulDisp_GetEventDropCnt）
+        4. bDisp_NavApplySwitch()（OnExit → vOnPageSwitch 钩子 → OnEnter → 帧周期）
+        5. bDisp_IsDisplayActive() || 强刷 → vOnUpdate + vFlush（port 渲染出口）
+```
+
+页面渲染链只读 `p_data` 快照；`vDisp_PortUiRefresh()` 内固定三步：`ui_tick()` → 自绘 `ManualTick()` → `lv_timer_handler()`。
+
+## 3. 设计依据
 
 | 设计决策 | 依据 |
 | :--- | :--- |
-| 通用件/项目件分离 + port 原语 | core/page/event 只经 port.h 访问项目资源（快照定义/渲染出口/背光/息屏参数/就绪判定/提示音），换产品零改核心三文件 |
-| 快照模式（p_data 逐层传递） | 其它任务全局变量多线程裸读有撕裂风险；每帧临界区抓一次快照，路由与渲染共用一份数据，帧内绝对一致；渲染链禁止直读业务全局 |
-| 事件队列而非直接调用 | 其它任务直接调页面回调会引入并发；静态环形队列 + 任务通知唤醒，生产者任意任务、消费者唯一显示任务 |
-| 队列深度 4 | 单帧事件处理天然封顶 3 条，事件风暴受限于队列容量，无需额外帧预算；队列满丢弃并返回 false（调用方可记日志） |
-| 状态路由用变化沿 | 电平触发会与页内导航互踩（用户在工程模式翻页被状态路由拉回）；变化沿 + 无映射返回 PAGE_ID_MAX 维持当前页 |
-| 弹窗栈与显式导航互斥 | RequestPage 清栈保证"导航即回主路径"；Push/Pop 幂等保护防重复故障事件把栈顶刷成故障页自身 |
-| 帧周期补偿等待 | 固定 delay 会导致 帧周期+渲染时间 漂移；扣除本帧已耗时使实际帧率贴近页面声明值 |
-| 息屏 2s 心跳 + 通知唤醒 | 息屏后无渲染需求，低频挂起 CPU 0%；事件入队/亮屏通过任务通知立即打断心跳 |
-| 1S TickTimer 独立计时 | 息屏倒计时若按轮询次数折算，帧周期变化时计时不准；由系统 1S 定时器直调，绝对准确；仅 AutoOffArmed 判定通过的状态递减 |
-| lv_tick_set_cb 复用 RTOS 节拍 | 免去 lv_tick_inc 喂值任务；configTICK_RATE_HZ=1000 时节拍即毫秒 |
-| lv_timer_handler 单点调用 | LVGL 非线程安全；所有 LVGL 调用收敛到显示任务，天然免锁 |
-| EEZ 生成与手写分离 | EEZ Studio 每次构建覆盖 eez_ui；user_ui 独立目录保证手写代码零丢失 |
-| 端口位图 + 统一闪烁相位 | 端口状态在临界区内聚合为激活/闪烁两张位图；显隐刷新用单一 500ms 相位，多端口故障同步闪烁（旧分散计时各自为相） |
-| vOnEnter 先静态后重组件 | lv_refr_now 先推出静态框架，能量环等重组件随后创建，缩短用户切屏等待感知 |
+| 通用件/项目件分离 + `DispOps_T` | core/nav/scene/power/event 只经 ops 访问项目资源，换产品零改通用件 |
+| 快照指针而非栈拷贝 | 项目持有单份快照，框架只读指针；避免每帧大结构体入栈，帧内一致 |
+| 事件队列 + 任务通知 | 其它任务不直接调页面回调；多生产者/单消费者，队列满返回 false |
+| 场景状态机 | 状态只在场景边界决定流程（BOOT→WORK、CLOSING→SHUT_DOWN），页内状态边沿无权切页 |
+| 页面栈 + 导航参数 | 页内多级钻取用 Push/Pop，结果经 `ul_result` 回传父页；场景边界/overlay 清栈 |
+| overlay 电平评估 | 故障进入/退出按 `DS_ERR` 每帧电平判定，天然无事件边沿丢失，恢复后回到故障前页面 |
+| 帧周期补偿等待 | 实际帧周期 = 页面声明值，扣除本帧渲染耗时，避免漂移 |
+| 息屏 2s 心跳 + 通知唤醒 | 显示关闭后 CPU 占用归零，事件/亮屏可立即打断等待 |
+| 1S TickTimer 独立计时 | 息屏倒计时与轮询次数解耦，仅 `bAutoOffArmed` 状态递减 |
+| `lv_timer_handler` 单点调用 | LVGL 非线程安全，所有 LVGL 调用收敛到显示任务上下文 |
+| 容量宏/裁剪开关 `#ifndef` 可覆盖 | 同一通用件服务断码屏与 TFT 多级 UI：容量按产品调，极简形态裁场景/页面栈省 RAM/Flash，API 桩实现保证页面源码零修改 |
+| 事件溢出计数 | 队满丢弃从"静默"变可观测，`ulDisp_GetEventDropCnt()` 是按键丢失类问题的首选观测点 |
+| 页面上下文 `pUser` | 同一页面模板（如列表页）挂不同数据源/状态块复用，框架 opaque 不解释 |
+| 切页钩子 `vOnPageSwitch` | OnExit 后/OnEnter 前回调项目，TFT/LVGL 挂切屏动画，断码屏 NULL 零开销 |
 
-## 3. 关键代码模式
+## 4. 关键代码模式
 
-### 3.1 任务主体（帧周期补偿等待）
-
-```c
-void vDisp_Task(void *pvParameters)
-{
-    TickType_t x_start, x_period, x_elapsed;
-
-    for (;;)
-    {
-        x_start = xTaskGetTickCount();
-
-        vDisp_EnginePoll();                 /* 快照→路由→事件→切页→渲染 */
-
-        if (bDisp_IsBacklightOn() == false)
-            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));      /* 息屏低频心跳 */
-        else
-        {
-            x_period  = pdMS_TO_TICKS(usDisp_GetFramePeriod());
-            x_elapsed = xTaskGetTickCount() - x_start;
-            ulTaskNotifyTake(pdTRUE, (x_elapsed < x_period) ? (x_period - x_elapsed) : 1U);
-        }
-    }
-}
-```
-
-### 3.2 任务初始化顺序（顺序不可换）
+### 4.1 任务初始化顺序（不可交换）
 
 ```c
 s8 cDisp_TaskInit(void)
 {
-    vDisp_CoreInit();                       /* 1. 引擎复位（息屏参数经 port 原语载入） */
-    vDisp_IfaceInit();                      /* 2. 显示接口引脚/时钟 */
-    if (!b_task_param_init())               /* 3. 页面静态注册 */
-        return -1;
-    xTaskCreate(...);                       /* 4. 创建显示任务 */
-    vDisp_PortSetTaskHandle(tDispTaskHandler); /* 5. 绑定唤醒钩子 */
+    vDisp_CoreInit(&tDispOps);                  /* 1. 注册项目 ops（同时复位各域） */
+    vDisp_IfaceInit();                          /* 2. 显示接口引脚/时钟 */
+    vDisp_PageRegisterAll(S_apDispPages, ...);  /* 3. 页面表批量注册 */
+    xTaskCreate(vDisp_Task, ...);               /* 4. 创建显示任务 */
+    vDisp_PortSetTaskHandle(tDispTaskHandler);  /* 5. 绑定唤醒钩子 */
 }
 ```
 
-### 3.3 移植层适配原语（uni_disp_port.c，项目耦合唯一汇聚点）
+### 4.2 项目操作集 `DispOps_T`
+
+`md_display_task.c` 中的 `static const DispOps_T tDispOps` 是项目耦合唯一汇聚点，字段定义见 `uni_disp_page.h`。未赋值项使用框架默认行为（`bDisplayActive` 跟随背光、`ulGetTickMs` 按帧周期累计、`vBacklight` 空操作等）。
+
+### 4.3 快照（项目持有）
 
 ```c
-void vDisp_PortUiRefresh(void)              { vDisp_UiRefresh(); }                 /* 渲染出口 */
-void vDisp_PortSetBacklight(bool on)        { vDisp_SetBacklight(on); }            /* 背光硬件 */
-uint16_t usDisp_PortGetAutoOffTime(void)    { return tAppMemParam.tDISP.usAutoOffTime; }
-bool bDisp_PortIsSystemReady(void)          { return (tSysInfo.uInit.tFinish.bIF_DispTask != 0); }
-void vDisp_PortBeepOnLightOn(void)          { #if (boardBUZ_EN) bBuz_Tweet(LONG_1); #endif }
+static DispDataSnapshot_T tDispSnapshot;
+
+const DispDataSnapshot_T *pDisp_DataSnapshot(void)
+{
+    vDisp_DataCaptureSnapshot(&tDispSnapshot);  /* 临界区保护多字节字段 */
+    return &tDispSnapshot;
+}
+
+uint8_t ucDisp_DataGetDevState(const DispDataSnapshot_T *p_snapshot)
+{
+    return (p_snapshot == NULL) ? dispDEV_STATE_NONE : p_snapshot->ucDevState;
+}
 ```
 
-core.c 中对应调用点：`vDisp_CoreInit`/`bDisp_Switch` 读息屏时间、背光开关、`v_disp_route_by_dev_state` 判就绪、`EnginePoll` 步骤 5 出口渲染——全部走原语，core/page/event 不 include 任何项目头。
-
-### 3.4 数据钩子实现（项目件三契约）
+### 4.4 场景步骤表（ESP-C3）
 
 ```c
-/* 快照抓取：临界区保护多字节字段；低频量可临界区外经访问函数直读（显示任务单读者） */
-void vDisp_DataCaptureSnapshot(DispDataSnapshot_T *p_snapshot)
+static const DispFlowStep_T s_tScenePowerOn[] =
 {
-    uint32_t ul_active = 0, ul_blink = 0;
-    bool b_dis_chg = false;
+    {PAGE_ID_BOOT, b_flow_done_boot, 5000},  /* DS_WORK ∧ BOOT 页 bOnDone, 5s 兜底 */
+    {PAGE_ID_WORK, NULL,            0},      /* 末步常驻 */
+};
 
-    mainENTER_CRITICAL();
-    p_snapshot->ucDevState = (uint8_t)tSysInfo.eDevState;   /* 首字段=路由依据，框架唯一感知 */
-
-    /* 端口状态 -> 位图: 错误/保护态优先判闪烁(else-if 短路), 激活态稳态点亮 */
-    #if (boardUSB_EN)
-    if (tUsb.eDevState == DS_ERR)
-        ul_blink |= DISP_PORT_BIT_USB_OUT;
-    else if (tUsb.eDevState >= DS_BOOTING)
-        ul_active |= DISP_PORT_BIT_USB_OUT;
-    if (tUsb.eDevState >= DS_BOOTING)
-        b_dis_chg = true;
-    #endif
-    /* ...其余端口同构... */
-
-    p_snapshot->ulPortActiveFlags = ul_active;
-    p_snapshot->ulPortBlinkFlags  = ul_blink;
-    p_snapshot->bDisChgActive     = b_dis_chg;      /* AC 模式动画判定依据 */
-
-    /* BMS 多字节字段临界区内防撕裂 */
-    p_snapshot->ucSoc = (uint8_t)tBmsRx.usSOC;
-    /* ... */
-    mainEXIT_CRITICAL();
-
-    /* 低频量: 单读者直读安全 */
-    p_snapshot->ucChgState      = (uint8_t)cSys_IsChgState();
-    p_snapshot->usPrimaryErrCode = usDisp_ErrCodeDisplay();
-}
-
-/* 息屏策略：哪些设备状态参与自动息屏 */
-bool bDisp_DataAutoOffArmed(uint8_t uc_dev_state) { return (uc_dev_state == DS_WORK); }
-
-/* 状态→页面映射：返回 PAGE_ID_MAX 表示维持当前页 */
-DispPageId_E eDisp_MapDevStateToPage(uint8_t uc_dev_state)
+static const DispFlowStep_T s_tScenePowerOff[] =
 {
-    switch ((DevState_E)uc_dev_state)
-    {
-        case DS_BOOTING:   return PAGE_ID_BOOT;
-        case DS_ERR:       return PAGE_ID_FAULT;
-        /* ... */
-        default:           return PAGE_ID_MAX;
-    }
-}
+    {PAGE_ID_CLOSING,   NULL, 1600},         /* 约 1.5s 关机画面 + 兜底 */
+    {PAGE_ID_SHUT_DOWN, NULL, 0},
+};
 ```
 
-### 3.5 页面消费快照（p_data 逐层传递）
+- `eDisp_MapDevStateToScene()`：未就绪→INIT；`DS_BOOTING/DS_WORK`→POWER_ON；`DS_CLOSING/DS_SHUT_DOWN`→POWER_OFF；`DS_UPDATE_MODE`→UPDATE；`DS_ERR`→NONE（overlay 接管）。
+- `ucDisp_SceneEntryStep()`：POWER_ON 在非 `DS_BOOTING` 时直接从 WORK 步进入；POWER_OFF 在非 `DS_CLOSING` 时直接从 SHUT_DOWN 步进入。
+
+### 4.5 页面契约与 `bOnDone`
 
 ```c
-/* 页面帧更新: 快照直传 user_ui */
-static void v_page_work_update(const DispDataSnapshot_T *p_data, bool b_force)
+const DispPage_T G_tPageBoot =
 {
-    vDisp_UpdateDevParam(p_data);           /* EEZ 变量桥 + 位图显隐刷新 */
-    bDisp_Main1DataUpdate(p_data);          /* 图标/动画/能量环 */
-}
-
-/* 页面进入: 本地抓一份快照供首帧渲染 */
-static void v_page_work_enter(void)
-{
-    DispDataSnapshot_T t_snapshot;
-
-    if (lv_screen_active() != objects.main_work)
-        vDisp_LoadScreen(SCREEN_ID_MAIN_WORK);
-
-    vDisp_DataCaptureSnapshot(&t_snapshot);     /* 首帧数据 */
-    vDisp_UpdateDevParam(&t_snapshot);
-    lv_refr_now(NULL);                          /* 同步推出静态框架 */
-
-    vDisp_Main1UiStart();                       /* 再创建重组件 */
-    bDisp_Main1DataUpdate(&t_snapshot);
-}
+    .ePageId     = PAGE_ID_BOOT,
+    .vOnEnter    = v_page_boot_enter,
+    .vOnExit     = v_page_boot_exit,
+    .vOnUpdate   = v_page_boot_update,
+    .bOnEvent    = b_page_boot_event,
+    .bOnDone     = b_page_boot_done,   /* 进度条走满自报完成 */
+    .usRefreshMs = 33,
+};
 ```
 
-### 3.6 EEZ 变量桥 + 位图显隐（user_ui 两个核心函数）
+步骤推进 = 步骤 `bDone` ∧ 页面 `bOnDone`（各自 NULL 视为满足，均 NULL 为常驻步），`usMaxHoldMs` 独立兜底。
+
+### 4.6 页面栈与导航参数（本工程用法）
 
 ```c
-/* EEZ 变量桥: 业务值(自快照) -> EEZ Native 变量(字符串) */
-void vDisp_UpdateDevParam(const DispDataSnapshot_T *p_data)
-{
-    char cStr[10];
+/* HOME → 应用页：当前 WORK 入栈 */
+if (!bDisp_PagePush(PAGE_ID_APP_WEATHER, 0U))
+    vDisp_RequestPage(PAGE_ID_APP_WEATHER);
 
-    if (p_data == NULL)
-        return;
+/* 应用页返回：弹栈并把结果 1 回传 WORK（1 = 主页应用网格） */
+if (!bDisp_PagePop(1U))
+    vDisp_RequestPageEx(PAGE_ID_WORK, 1U);
 
-    v_disp_apply_port_flags(p_data);            /* 位图 -> 显隐标志(统一闪烁相位) */
-
-    snprintf(cStr, sizeof(cStr), "%d", p_data->usOutPwr);
-    set_var_uca_out_pwr_value(cStr);            /* ui_tick() 内 EEZ Flow 比对刷新 */
-    /* ... */
-}
-
-/* 端口位图 -> 显隐标志: 500ms 统一相位翻转 */
-static void v_disp_apply_port_flags(const DispDataSnapshot_T *p_data)
-{
-    static uint32_t s_ul_blink_tick = 0;
-    static bool s_b_blink_phase = true;
-
-    if (xTaskGetTickCount() - s_ul_blink_tick >= 500U)
-    {
-        s_ul_blink_tick = xTaskGetTickCount();
-        s_b_blink_phase = !s_b_blink_phase;
-    }
-
-    /* 闪烁位 -> 相位显隐; 无闪烁位则看激活位; 皆无隐藏 */
-    S_bDevUsbShow = (p_data->ulPortBlinkFlags & DISP_PORT_BIT_USB_OUT) ? s_b_blink_phase
-                    : ((p_data->ulPortActiveFlags & DISP_PORT_BIT_USB_OUT) != 0);
-    /* ...其余端口同构; EEZ 做不了的换源用 lv_image_set_src(objects.xxx, &img_icon_dc) */
-}
+/* WORK vOnEnter：读取导航参数 */
+if (ulDisp_GetNavParam() == 1U)
+    vHomeUi_RequestTile(1U);
 ```
 
-### 3.7 脏区友好更新（静态缓存比对）
+约束：Push/Pop/GetNavParam 仅显示任务（页面回调/LVGL 事件回调）可调；场景边界与 overlay 压入会清空页面栈。
 
-```c
-static int8_t s_last_dev_usb_state = -1;
-if (s_last_dev_usb_state != b_show || b_force)
-{
-    s_last_dev_usb_state = b_show;
-    lv_obj_add_flag/clear_flag(objects.b_dev_usb_state, LV_OBJ_FLAG_HIDDEN);
-}
-```
+### 4.7 故障 overlay
 
-### 3.8 页面两种集成形态
+- `bDisp_PortIsOverlayActive()`：`bDisp_PortIsSystemReady() && ucDisp_DataDevState(p_snapshot) == DS_ERR`。
+- `eDisp_PortGetOverlayPage()`：`PAGE_ID_FAULT`。
+- overlay 压入保存（场景/步骤/当前页/已驻留时间），弹出恢复原页面；期间主流程驻留计时冻结，弹出后按已驻留时间恢复计时。
+- 不再使用 `DISP_EVT_FAULT_POPUP/CLEAR`。
 
-| 形态 | 样板 | 适用 |
-| :--- | :--- | :--- |
-| EEZ 屏 + user_ui 覆盖件 | md_display_page_work.c + main_1_ui.c | 常驻业务主界面：EEZ 出静态布局，自绘出动画/动态图标 |
-| 纯 user_ui 动态全屏 | md_display_page_eng.c + eng_mode_ui.c（UiCreate/UiTick/UiDelete） | 临时性复杂界面：进页创建、退页整树删除 |
+### 4.8 大屏创建与 Task WDT
 
-### 3.9 故障弹窗闭环（框架默认处理 + 页面消费）
+EEZ 生成的设置屏对象数量大。80KB LVGL 池在设置屏创建末尾耗尽，`lv_obj_create` 返回 NULL 后，生成代码继续对 NULL 调 `lv_obj_set_pos`，命中 `LV_ASSERT_NULL` 的 `while(1)`，表现为显示任务卡死并触发 Task WDT（不是普通崩溃）。处理方式：
 
-```
-故障发生: 其它任务 bDisp_PostEvent(DISP_EVT_FAULT_POPUP, err)
-  → 页面未消费 → 框架默认 vDisp_PushPage(PAGE_ID_FAULT)   (压栈, 幂等)
-故障全清: bDisp_PostEvent(DISP_EVT_FAULT_CLEAR, 0)
-  → fault 页 bOnEvent 消费 → vDisp_PopPage() 退栈回工作页
-设备状态变化沿路由始终最高优先级（清栈），保证严重故障覆盖弹窗
-```
+- LVGL 内置池提升到 96KB（`CONFIG_LV_MEM_SIZE_KILOBYTES=96`），保留约 94KB DRAM 给 WiFi/系统堆；
+- `vDisp_Init()` 在息屏 INIT 阶段一次性 `ui_init()` + `create_screen_main_settings()`，避免首次进入设置页卡顿；
+- 创建期间 `prv_ucUiCreateBegin()` 将显示任务临时降为 IDLE 同优先级（0），依赖时间片让 IDLE0 运行喂狗，结束后恢复原优先级（防超长创建饿死 IDLE0）；
+- `vDisp_LoadScreen()` 中的创建仅作惰性兜底，正常路径不会触发；
+- 打印 `lvgl before/after settings` 的 free/frag；新增页面后若空闲水位过低，优先拆屏/延迟创建，而不是继续放大内存池。
 
-## 4. 板级配置（board_config 显示相关）
+## 5. 板级配置
 
 | 宏 | 作用 |
 | :--- | :--- |
-| boardDISPLAY_EN | 显示总开关（所有显示文件 #if 包裹） |
-| boardDISP_REFRESH_TIME | 框架默认帧周期（TFT 33ms / 断码屏 500ms） |
-| boardDISP_HIGH/LOW_LIGHT_VALUE | 记忆参数默认高/低亮值 |
-| boardDISP_OFF_TIME | 默认自动息屏时间（0=常亮） |
-| boardUSE_OS | OS/裸机（影响等待原语与移植层实现） |
-| boardUPDATE / boardENG_MODE_EN | 升级页/工程页条件编译 |
-| LV_USE_ST7789 | LVGL 内置 ST7789 驱动/本地表驱动驱动二选一 |
+| `boardDISPLAY_EN` | 显示总开关 |
+| `boardDISP_REFRESH_TIME` | 框架默认帧周期（TFT 50ms 起，页面按需声明） |
+| `boardDISP_HIGH/LOW_LIGHT_VALUE` | 记忆参数默认亮度 |
+| `boardDISP_OFF_TIME` | 默认自动息屏时间（0=常亮） |
+| `boardUSE_OS` | OS/裸机 |
+| `boardUPDATE` / `boardENG_MODE_EN` | 升级页/工程页条件编译 |
+| `boardDISP_SCENE_EN` | 场景状态机使能（默认 1；断码屏极简形态置 0，裁掉场景/overlay 调度） |
+| `boardDISP_NAV_STACK_EN` | 页面栈使能（默认 1；置 0 裁掉钻取返回链，Push/Pop/CanPop 恒 false） |
+| `dispPAGE_REG_MAX` / `dispPAGE_STACK_DEPTH` / `dispEVT_QUEUE_DEPTH` | 页面注册表容量（默认 16）/ 页面栈深度（默认 4）/ 事件队列深度（默认 4），board 头可按产品覆盖 |
 
-## 5. 移植到新项目的完整清单
+## 6. 移植清单
 
-1. **拷贝通用件**：`Middlewares/UniDisplay/` 四文件原样复制。
-2. **只改 port 两文件**：
-   - `uni_disp_port.h`：`#include` 换成新项目快照头；原语声明按需增删；
-   - `uni_disp_port.c`：FreeRTOS 用任务通知唤醒（vTaskNotifyGive / ulTaskNotifyTake），临界区用工程统一 mainENTER_CRITICAL；裸机唤醒空宏。core/page/event 三文件零修改。
-3. **重建项目件**（按第 1 节骨架，替换 "md_display" 前缀为项目前缀）：
-   - [ ] iface：引脚/时钟/SPI/DMA 宏 + 写命令原语（vDisp_WriteCommand/WriteData8/16/WriteBuffer）；
-   - [ ] lv_port_disp：LVGL 显示驱动注册、缓冲策略（双缓冲 DMA、FlushDone 信号量）；
-   - [ ] api：vDisp_Init（lv_init + tick 回调 + 驱动注册 + ST7789 初始化命令表 + ui_init 防重）、vDisp_LoadScreen、vDisp_UiRefresh（ui_tick → 自绘 ManualTick → lv_timer_handler）；
-   - [ ] data：快照结构体字段集 + 端口位掩码宏 + 三数据钩子 + 状态路由表；
-   - [ ] task：DispMemParam_T 记忆参数、任务创建、页面注册、vDisp_TickTimer 挂接、低功耗挂起/恢复；
-   - [ ] err：错误码轮显（多故障轮播 + 切换间隙返回 0 配合闪烁）；
-   - [ ] page_*：按契约逐页实现（p_data 逐层传递，勿直读业务全局）。
-4. **EEZ Studio**：新建工程（320x240 横屏示例），设计 Screen，配 Native 变量，构建生成 eez_ui，手写 vars.c，把 `.eez-project-build` 清单内文件加入构建。
-5. **板级配置**：第 4 节宏表。
-6. **系统挂接**：
-   - [ ] 初始化序列调 cDisp_TaskInit()（注意在 LVGL 依赖的外设时钟之后）；
-   - [ ] 1S 定时器回调挂 vDisp_TickTimer()（软件定时器上下文，勿用硬件 ISR）；
-   - [ ] 系统初始化完成置就绪标志（port 原语 bDisp_PortIsSystemReady 的数据源）；
-   - [ ] 按键任务投递 DISP_EVT_KEY_SHORT/LONG；
-   - [ ] 故障管理投递 FAULT_POPUP/FAULT_CLEAR。
-7. **验证**：
-   - [ ] 上电 INIT→BOOT→WORK 路由正确；
-   - [ ] 亮屏帧率贴近页面声明（GPIO 翻转或 RTOS 运行时统计）；
-   - [ ] 息屏后显示任务 CPU 占用归零；
-   - [ ] 事件风暴（队列满）不死机，bDisp_PostEvent 返回 false 有日志；
-   - [ ] 弹窗进出栈幂等（重复故障事件不卡死）；
-   - [ ] 多端口同时故障图标同步闪烁；
-   - [ ] AC 逆变保护态（PROTE）端口图标闪烁。
+1. 拷贝通用件六文件（core/nav/power/scene/event/page），通用件不 include 项目头。
+2. 项目侧装配 `DispOps_T` + 页面表，`vDisp_CoreInit(&tDispOps)` 一次注册。
+3. 项目件实现：iface、lv_port、api、data、task、page_*；port 原语按平台实现。
+4. 页面/场景枚举放项目数据头（`MDPageId_E`/`MDSceneId_E`），`PAGE_ID_MAX < dispPAGE_REG_MAX`。
+5. 1S 定时器挂 `vDisp_TickTimer()`；系统就绪标志作为 INIT 场景退出条件。
+6. 故障走 overlay（`DS_ERR`），页面栈用于页内钻取。
 
-## 6. 已知限制与注意
+## 7. 已知限制与注意
 
-- 升级页（tUpdate 直读）与工程模式页（eng_mode_ui 大量直读）仍走旧直读模式：均为条件编译的瞬态/调试页，属遗留待迁移项，迁移方法与工作页相同（扩展快照字段 + p_data 传递）。
-- `b_page_*_event` 返回 true 后事件不再走框架默认——消费按键事件时记得自行重置息屏倒计时（vDisp_ResetAutoOffCountdown）。
-- EEZ `loadScreen` 使用 `lv_scr_load_anim(..., LV_SCR_LOAD_ANIM_FADE_IN, 0, 0, false)`，旧屏不删除；EEZ 屏幕对象为全局持久，勿在 user_ui 中删除 EEZ 生成的屏幕根对象。
-- 快照低频量（ucChgState/usPrimaryErrCode）在临界区外读取（依赖单读者 + 访问函数内部保护），新增字段沿用"多字节临界区内、低频量走访问函数"的分层原则。
-- 编译验证可用 compile_commands.json（EIDE 生成）提取真实编译命令逐 TU 编译；Keil UV4 命令行需在 IDE 中登记 ARM Compiler 路径后才可用。
-- BOOT 工程的 MD_Display 是同构精简副本（无 UniDisplay 引用关系），两工程架构独立演化，勿混改。
+- LVGL 内置内存池当前 96KB（`CONFIG_LV_MEM_SIZE_KILOBYTES`）。池耗尽时 `lv_obj_create` 返回 NULL，EEZ 生成代码继续对 NULL 调 `lv_obj_set_pos` 会命中 `LV_ASSERT_NULL` 的 `while(1)`，表现为显示任务卡死并触发 Task WDT，而不是普通崩溃。`vDisp_Init()` 会打印 `lvgl before/after settings` 的 free/frag，新增页面后必须关注该水位。
+- 页面注册表默认 16 项（`dispPAGE_REG_MAX`，board 头可覆盖），新增页面需确认余量。
+- 页面帧周期低于 20ms 会被钳位（`dispFRAME_PERIOD_MIN_MS`）。
+- 场景是导航权威：WORK 必须是 POWER_ON 末步常驻，不要配置 `bDone/usMaxHoldMs`，否则会把用户从天气/设置页拉回。
+- `vDisp_RequestPage` 不再清空页面栈；页面栈只用于页内返回链，场景边界/overlay 会清栈。
+- `bDisp_PagePush` 无幂等去重；同帧重复点击可能重复入栈，业务侧可加点击防抖。目标页==当前页的自压栈已被框架拒绝（同页请求不触发 OnEnter，返回链会静默失效）。
+- 场景鲁棒性：目标场景无有效步骤表不进入（防项目误配导航卡死）；`ucSceneEntryStep` 返回值越界自动钳位到 0。
+- 无 tick 时基时驻留计时为名义时间：事件/导航唤醒使 EnginePoll 早于帧周期执行，驻留累计偏快；精度敏感项目必须提供 `DispOps_T.ulGetTickMs`。
+- `eez_ui/` 只读（`vars.c` 除外），UI 改动必须走 EEZ Studio 或 `user_ui/`。
+- 快照为项目单读者持有，禁止其它任务直接写；扩展字段一律加在 `DispDataSnapshot_T` 尾部。
+
+## 8. 验证清单
+
+- [ ] 上电 INIT→BOOT→WORK 正常，已处于 WORK 时不重复播放开机动画。
+- [ ] WORK ↔ 天气/设置：进入压栈、返回弹栈、返回后停留在应用网格 Tile 1。
+- [ ] `DS_ERR` 故障进入与恢复：overlay 压入/弹出，恢复故障前页面；页面栈被清理后返回兜底 WORK。
+- [ ] 关机 CLOSING→SHUT_DOWN，1.5s 画面后息屏。
+- [ ] 息屏后显示任务 CPU 归零，按键/事件可即时唤醒。
+- [ ] 切页后 LVGL 内存审计无持续告警。

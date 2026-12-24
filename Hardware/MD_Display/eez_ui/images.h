@@ -15,6 +15,25 @@ extern const lv_img_dsc_t img_ic_app_weather;
 extern const lv_img_dsc_t img_ic_app_network;
 extern const lv_img_dsc_t img_ic_app_about;
 extern const lv_img_dsc_t img_ic_app_theme;
+extern const lv_img_dsc_t img_ic_wind;
+extern const lv_img_dsc_t img_ic_baro;
+extern const lv_img_dsc_t img_ic_mini_sunny;
+extern const lv_img_dsc_t img_ic_mini_cloudy;
+extern const lv_img_dsc_t img_ic_mini_overcast;
+extern const lv_img_dsc_t img_ic_mini_rain;
+extern const lv_img_dsc_t img_ic_mini_night_sunny;
+extern const lv_img_dsc_t img_ic_mini_night_cloudy;
+extern const lv_img_dsc_t img_ic_mini_night_overcast;
+extern const lv_img_dsc_t img_ic_mini_night_rain;
+extern const lv_img_dsc_t img_ic_back;
+extern const lv_img_dsc_t img_ic_set_wifi;
+extern const lv_img_dsc_t img_ic_set_display;
+extern const lv_img_dsc_t img_ic_set_time;
+extern const lv_img_dsc_t img_ic_set_about;
+extern const lv_img_dsc_t img_ic_scan;
+extern const lv_img_dsc_t img_ic_eye_open;
+extern const lv_img_dsc_t img_ic_eye_close;
+extern const lv_img_dsc_t img_ic_lock;
 extern const lv_img_dsc_t img_anim_sunny_00;
 extern const lv_img_dsc_t img_anim_sunny_01;
 extern const lv_img_dsc_t img_anim_sunny_02;
@@ -88,7 +107,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[72];
+extern const ext_img_desc_t images[91];
 
 #ifdef __cplusplus
 }

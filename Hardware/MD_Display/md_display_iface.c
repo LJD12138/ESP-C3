@@ -21,10 +21,18 @@
 #include "esp_log.h"
 #include "driver/spi_master.h"
 #include "driver/i2c.h"
+#include "driver/ledc.h"
+#include "app_info.h"
 #include <string.h>
 
 //****************************************************Macros********************************************************************//
 #define			TAG										"DISP_IFACE"
+
+#define			dispTFT_LEDC_MODE						LEDC_LOW_SPEED_MODE
+#define			dispTFT_LEDC_TIMER						LEDC_TIMER_0
+#define			dispTFT_LEDC_CHANNEL					LEDC_CHANNEL_0
+#define			dispTFT_LEDC_DUTY_RES					LEDC_TIMER_8_BIT
+#define			dispTFT_LEDC_FREQ_HZ					5000
 
 //****************************************************Parameter Initialization**************************************************//
 #if (dispUSE_ESP_LCD_FRAMEWORK)
@@ -35,7 +43,11 @@ spi_device_handle_t       tSpiDevHandle = NULL;
 
 lv_display_t             *tpDisp = NULL;
 
+static uint8_t           s_uc_backlight_on  = 0;
+static uint8_t           s_uc_backlight_pct = 75;
+
 static void lcd_gpio_init(void);
+static void lcd_backlight_ledc_init(void);
 static esp_err_t lcd_spi_init(void);
 
 #if (ESP_LCD_TOUCH_ENABLED)
@@ -50,7 +62,7 @@ static bool lcd_dma_trans_done_cb(esp_lcd_panel_io_handle_t panel_io, esp_lcd_pa
 
 /***********************************************************************************************************************
  * 函数功能    : 显示控制 GPIO 初始化
- * 说明(备注)  : 配置 LCD 控制引脚 (DC、BLK)
+ * 说明(备注)  : 配置 LCD 控制引脚 (DC 与背光 PWM)
  * 传入参数    : 无
  * 输出参数    : 无
  * 返回值      : 无
@@ -65,14 +77,52 @@ static void lcd_gpio_init(void)
 		.pull_up_en   = GPIO_PULLUP_DISABLE,
 	};
 	gpio_config(&t_io_conf);
-
-	t_io_conf.pin_bit_mask = (1ULL << dispTFT_BL_PIN);
-	t_io_conf.mode         = GPIO_MODE_INPUT_OUTPUT;
-	t_io_conf.pull_up_en   = GPIO_PULLUP_ENABLE;
-	gpio_config(&t_io_conf);
-
 	dispTFT_DC_H();
-	dispTFT_BL_L();
+
+	lcd_backlight_ledc_init();
+}
+
+/***********************************************************************************************************************
+ * 函数功能    : 背光 LEDC PWM 硬件初始化
+ * 说明(备注)  : 配置 5kHz 8-bit PWM, 低电平点亮 (反相输出); 占空比越大亮度越高
+ * 传入参数    : 无
+ * 输出参数    : 无
+ * 返回值      : 无
+ ************************************************************************************************************************/
+static void lcd_backlight_ledc_init(void)
+{
+	const ledc_timer_config_t t_timer = {
+		.speed_mode      = dispTFT_LEDC_MODE,
+		.duty_resolution = dispTFT_LEDC_DUTY_RES,
+		.timer_num       = dispTFT_LEDC_TIMER,
+		.freq_hz         = dispTFT_LEDC_FREQ_HZ,
+		.clk_cfg         = LEDC_AUTO_CLK,
+	};
+	ledc_timer_config(&t_timer);
+
+	const ledc_channel_config_t t_channel = {
+		.gpio_num            = dispTFT_BL_PIN,
+		.speed_mode          = dispTFT_LEDC_MODE,
+		.channel             = dispTFT_LEDC_CHANNEL,
+		.intr_type           = LEDC_INTR_DISABLE,
+		.timer_sel           = dispTFT_LEDC_TIMER,
+		.duty                = 0,
+		.hpoint              = 0,
+		.flags.output_invert = 1,	/* 低电平有效点亮背光: 占空比越大，低电平时间越长 */
+	};
+	ledc_channel_config(&t_channel);
+
+	/* 读取持久化亮度记忆参数 (默认 75%) */
+	if (tAppMemParam.tDISP.ucHighLightValue >= 10U && tAppMemParam.tDISP.ucHighLightValue <= 100U)
+	{
+		s_uc_backlight_pct = tAppMemParam.tDISP.ucHighLightValue;
+	}
+	else
+	{
+		s_uc_backlight_pct = 75U;
+	}
+
+	vDisp_SetBacklight(0);
 }
 
 /***********************************************************************************************************************
@@ -251,30 +301,75 @@ void vDisp_IfaceInit(void)
 
 /***********************************************************************************************************************
  * 函数功能    : 设置背光开关
- * 说明(备注)  : 控制 LCD 背光使能引脚
+ * 说明(备注)  : 控制 LCD 背光使能 (结合当前亮度百分比输出硬件 PWM)
  * 传入参数    : uc_on: 0 关闭, 非0 开启
  * 输出参数    : 无
  * 返回值      : 无
  ************************************************************************************************************************/
 void vDisp_SetBacklight(uint8_t uc_on)
 {
-	if (uc_on)
-		dispTFT_BL_H();
-	else
-		dispTFT_BL_L();
+	s_uc_backlight_on = (uc_on != 0U) ? 1U : 0U;
+
+	uint32_t ul_duty = 0;
+	if (s_uc_backlight_on)
+	{
+		if (s_uc_backlight_pct < 10U)
+			s_uc_backlight_pct = 10U;
+		else if (s_uc_backlight_pct > 100U)
+			s_uc_backlight_pct = 100U;
+
+		ul_duty = ((uint32_t)s_uc_backlight_pct * 255U) / 100U;
+	}
+
+	ledc_set_duty(dispTFT_LEDC_MODE, dispTFT_LEDC_CHANNEL, ul_duty);
+	ledc_update_duty(dispTFT_LEDC_MODE, dispTFT_LEDC_CHANNEL);
 }
 
 /***********************************************************************************************************************
  * 函数功能    : 获取背光状态
- * 说明(备注)  : 读取背光 GPIO 当前电平
+ * 说明(备注)  : 返回当前背光是否点亮 (0 关闭, 1 开启)
  * 传入参数    : 无
  * 输出参数    : 无
  * 返回值      : uint8_t: 0 关闭, 1 开启
  ************************************************************************************************************************/
 uint8_t ucDisp_GetBacklight(void)
 {
-	/* 低电平有效点亮背光: GPIO 为 0 表示开启(1), GPIO 为 1 表示关闭(0) */
-	return (gpio_get_level(dispTFT_BL_PIN) == 0) ? 1U : 0U;
+	return s_uc_backlight_on;
+}
+
+/***********************************************************************************************************************
+ * 函数功能    : 设置背光亮度百分比
+ * 说明(备注)  : 设置 10% ~ 100% 亮度，若当前处于点亮状态则即时更新硬件 PWM
+ * 传入参数    : uc_pct: 亮度百分比 (10~100)
+ * 输出参数    : 无
+ * 返回值      : 无
+ ************************************************************************************************************************/
+void vDisp_SetBacklightBrightness(uint8_t uc_pct)
+{
+	if (uc_pct < 10U)
+		uc_pct = 10U;
+	else if (uc_pct > 100U)
+		uc_pct = 100U;
+
+	s_uc_backlight_pct = uc_pct;
+
+	if (s_uc_backlight_on)
+	{
+		uint32_t ul_duty = ((uint32_t)s_uc_backlight_pct * 255U) / 100U;
+		ledc_set_duty(dispTFT_LEDC_MODE, dispTFT_LEDC_CHANNEL, ul_duty);
+		ledc_update_duty(dispTFT_LEDC_MODE, dispTFT_LEDC_CHANNEL);
+	}
+}
+
+/***********************************************************************************************************************
+ * 函数功能    : 获取当前设定的背光亮度百分比
+ * 传入参数    : 无
+ * 输出参数    : 无
+ * 返回值      : uint8_t: 亮度百分比 (10~100)
+ ************************************************************************************************************************/
+uint8_t ucDisp_GetBacklightBrightness(void)
+{
+	return s_uc_backlight_pct;
 }
 
 /***********************************************************************************************************************

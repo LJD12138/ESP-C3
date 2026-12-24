@@ -46,6 +46,11 @@ struct tm;
 #define			wifiSNTP_SERVER_MAIN					"ntp.aliyun.com"	/* 阿里云 NTP 主对时服务器 */
 #define			wifiSNTP_SYNC_INTERVAL_MS				(1000U * 60U * 60U)	/* 周期性网络对时间隔 1小时 */
 #define			wifiSNTP_TIMEOUT_MS						10000	/* 单次对时超时等待门限 10s */
+#define			wifiLOCATION_URL_DEFAULT				"http://ip-api.com/json/?fields=status,city,lat,lon"	/* IP 地理定位 API (免费开放) */
+#define			wifiLOCATION_TIMEOUT_MS					8000	/* IP 定位 HTTP 超时 8s */
+#define			wifiLATITUDE_DEFAULT					39.9042f	/* 默认纬度 (北京) */
+#define			wifiLONGITUDE_DEFAULT					116.4074f	/* 默认经度 (北京) */
+#define			wifiCITY_DEFAULT						"北京"	/* 默认城市名称 */
 #define			wifiWEATHER_URL_DEFAULT					"http://api.open-meteo.com/v1/forecast?latitude=39.9042&longitude=116.4074&current_weather=true"	/* Open-Meteo 免费天气 API (默认北京) */
 #define			wifiWEATHER_UPDATE_INTERVAL_MS			(1000U * 60U * 30U)	/* 天气更新周期 30分钟 */
 #define			wifiWEATHER_RETRY_INTERVAL_MS			10000	/* 天气失败重试等待门限 10s */
@@ -64,6 +69,16 @@ typedef enum
 	WIFI_STATE_CONNECT_FAILED,	/* 连接失败 */
 	WIFI_STATE_STOPPED,	/* 射频已关闭 (低功耗/关机) */
 }WiFiConnectState_E;
+
+/* 地理定位信息结构体 (1Tab -> 5Tab -> 5Tab 对齐) */
+typedef struct
+{
+	bool				bValid;				/* 地理位置是否已成功定位 */
+	float				fLatitude;			/* 纬度 (如 22.5431) */
+	float				fLongitude;			/* 经度 (如 114.0579) */
+	char				saCityRaw[32];		/* API 原始城市名称 (如 "Shenzhen" 或 "Beijing") */
+	char				saCityDisplay[32];	/* 显示城市名称 (如 "深圳" 或 "北京") */
+}WiFiLocationInfo_T;
 
 /* 天气信息结构体 (1Tab -> 5Tab -> 5Tab 对齐) */
 typedef struct
@@ -109,6 +124,7 @@ typedef struct
 	char				saIpAddr[16];		/* 本机 IP 地址字符串 (IPv4) */
 	char				saSsid[33];			/* 当前目标 SSID */
 	char				saPassword[65];		/* 当前连接密码 */
+	WiFiLocationInfo_T	tLocation;			/* 当前地理定位信息 */
 	WiFiWeatherInfo_T	tWeather;			/* 当前天气信息 */
 	WiFiScanResult_T	tScan;				/* 周边热点扫描结果集合 */
 }WiFiInfo_T;
@@ -140,6 +156,10 @@ bool bWiFi_SntpIsSynced(void);
 bool bWiFi_SntpGetLocalTime(struct tm *p_tm);
 void vWiFi_SntpGetTimeStr(char *p_out_buf, size_t buf_len);
 bool bWiFi_SntpSync(void);
+bool bWiFi_LocationIsValid(void);
+bool bWiFi_LocationGetInfo(WiFiLocationInfo_T *p_info);
+bool bWiFi_LocationUpdate(void);
+const char *pcWiFi_CityNameToDisplay(const char *pc_city_raw);
 bool bWiFi_WeatherIsValid(void);
 bool bWiFi_WeatherGetInfo(WiFiWeatherInfo_T *p_info);
 bool bWiFi_WeatherUpdate(void);

@@ -1,6 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[72] = {
+const ext_img_desc_t images[91] = {
     { "ic_temp", &img_ic_temp },
     { "ic_humi", &img_ic_humi },
     { "ic_app_settings", &img_ic_app_settings },
@@ -9,6 +9,25 @@ const ext_img_desc_t images[72] = {
     { "ic_app_network", &img_ic_app_network },
     { "ic_app_about", &img_ic_app_about },
     { "ic_app_theme", &img_ic_app_theme },
+    { "ic_wind", &img_ic_wind },
+    { "ic_baro", &img_ic_baro },
+    { "ic_mini_sunny", &img_ic_mini_sunny },
+    { "ic_mini_cloudy", &img_ic_mini_cloudy },
+    { "ic_mini_overcast", &img_ic_mini_overcast },
+    { "ic_mini_rain", &img_ic_mini_rain },
+    { "ic_mini_night_sunny", &img_ic_mini_night_sunny },
+    { "ic_mini_night_cloudy", &img_ic_mini_night_cloudy },
+    { "ic_mini_night_overcast", &img_ic_mini_night_overcast },
+    { "ic_mini_night_rain", &img_ic_mini_night_rain },
+    { "ic_back", &img_ic_back },
+    { "ic_set_wifi", &img_ic_set_wifi },
+    { "ic_set_display", &img_ic_set_display },
+    { "ic_set_time", &img_ic_set_time },
+    { "ic_set_about", &img_ic_set_about },
+    { "ic_scan", &img_ic_scan },
+    { "ic_eye_open", &img_ic_eye_open },
+    { "ic_eye_close", &img_ic_eye_close },
+    { "ic_lock", &img_ic_lock },
     { "anim_sunny_00", &img_anim_sunny_00 },
     { "anim_sunny_01", &img_anim_sunny_01 },
     { "anim_sunny_02", &img_anim_sunny_02 },

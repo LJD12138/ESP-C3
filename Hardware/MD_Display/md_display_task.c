@@ -18,6 +18,7 @@
 #if (boardDISPLAY_EN)
 #include "MD_Display/md_display_iface.h"
 #include "MD_Display/md_display_api.h"
+#include "MD_Display/md_display_data.h"
 
 #include "uni_disp_port.h"
 #include "app_info.h"
@@ -36,6 +37,60 @@ void            vDisp_Task(void *pvParameters);
 #endif  /* boardUSE_OS */
 
 //****************************************************Parameter Initialization**************************************************//
+/* 项目操作集: 框架唯一项目耦合点 (未赋值项使用框架默认行为) */
+static const DispOps_T tDispOps =
+{
+	.pGetSnapshot           = pDisp_DataSnapshot,
+	.ucGetDevState          = ucDisp_DataGetDevState,
+	.eMapDevStateToScene    = eDisp_MapDevStateToScene,
+	.pGetSceneSteps         = pDisp_GetSceneSteps,
+	.ucSceneEntryStep       = ucDisp_SceneEntryStep,
+	.bAutoOffArmed          = bDisp_DataAutoOffArmed,
+	.vFlush                 = vDisp_PortUiRefresh,
+	.vPostSwitchAudit       = vDisp_PortMemAudit,
+	.vBacklight             = vDisp_PortSetBacklight,
+	.bDisplayActive         = NULL,							/* TFT: 跟随背光状态 */
+	#if (boardUSE_OS)
+	.ulGetTickMs            = ulDisp_PortGetTickMs,
+	#else
+	.ulGetTickMs            = NULL,							/* 裸机无时基: 按帧周期累计驻留 */
+	#endif  /* boardUSE_OS */
+	.vEnterCritical         = vDisp_PortEnterCritical,
+	.vExitCritical          = vDisp_PortExitCritical,
+	.usDefaultFramePeriodMs = boardDISP_REFRESH_TIME,		/* 页面未声明周期/空页回退值 */
+	.bOverlayActive         = bDisp_PortIsOverlayActive,
+	.eOverlayPage           = eDisp_PortGetOverlayPage,
+	.usGetAutoOffTime       = usDisp_PortGetAutoOffTime,
+	#if (boardUSE_OS)
+	.vWakeTask              = vDisp_PortWakeTask,
+	#else
+	.vWakeTask              = NULL,
+	#endif  /* boardUSE_OS */
+	.vBeepOnLightOn         = vDisp_PortBeepOnLightOn,
+};
+
+/* 页面静态注册表 (新增页面只改这里) */
+static const DispPage_T *const S_apDispPages[] =
+{
+	&G_tPageInit,
+	&G_tPageBoot,
+	&G_tPageWork,
+	&G_tPageFault,
+	&G_tPageClosing,
+	&G_tPageShutDown,
+	&G_tPageWeather,
+	&G_tPageSettings,
+	&G_tPageClock,
+
+	#if (boardUPDATE)
+	&G_tPageUpdate,
+	#endif  /* boardUPDATE */
+
+	#if (boardENG_MODE_EN)
+	&G_tPageEng,
+	#endif  /* boardENG_MODE_EN */
+};
+
 #if (boardENG_MODE_EN)
 /* 显示记忆参数步进配置表 */
 typedef struct
@@ -67,8 +122,8 @@ static bool b_task_param_init(void);
  ************************************************************************************************************************/
 s8 cDisp_TaskInit(void)
 {
-    /* 1. 初始化 UniDisplay 调度核心 */
-    vDisp_CoreInit();
+    /* 1. 初始化 UniDisplay 调度核心 (注册项目操作集) */
+    vDisp_CoreInit(&tDispOps);
 
     /* 2. 初始化显示接口引脚与时钟 */
     vDisp_IfaceInit();
@@ -105,22 +160,8 @@ s8 cDisp_TaskInit(void)
  ************************************************************************************************************************/
 static bool b_task_param_init(void)
 {
-    /* 页面静态注册 (项目件) */
-    vDisp_PageRegister(&G_tPageInit);
-    vDisp_PageRegister(&G_tPageBoot);
-    vDisp_PageRegister(&G_tPageWork);
-    vDisp_PageRegister(&G_tPageClosing);
-    vDisp_PageRegister(&G_tPageShutDown);
-    vDisp_PageRegister(&G_tPageFault);
-
-    #if (boardUPDATE)
-    vDisp_PageRegister(&G_tPageUpdate);
-    #endif  /* boardUPDATE */
-
-    #if (boardENG_MODE_EN)
-    vDisp_PageRegister(&G_tPageEng);
-    #endif  /* boardENG_MODE_EN */
-
+    /* 页面表批量注册 (项目件) */
+    vDisp_PageRegisterAll(S_apDispPages, (uint8_t)mainARRAY_SIZE(S_apDispPages));
     return true;
 }
 
@@ -140,28 +181,32 @@ void vDisp_Task(void *pvParameters)
     TickType_t x_start;
     TickType_t x_period;
     TickType_t x_elapsed;
+    uint16_t   us_frame_ms;
 
     for (;;)
     #endif  /* boardUSE_OS */
     {
         #if (boardUSE_OS)
         x_start = xTaskGetTickCount();
+
+        /* 执行 UniDisplay 轮询引擎 (快照抓取 -> 状态路由 -> 事件分发 -> 切页 -> 适配器渲染);
+         * 返回值 = 建议下次轮询间隔 ms (当前页帧周期), 直接用作帧节拍 */
+        us_frame_ms = usDisp_EnginePoll();
+        #else
+        (void)usDisp_EnginePoll();
         #endif  /* boardUSE_OS */
 
-        /* 执行 UniDisplay 轮询引擎 (快照抓取 -> 状态路由 -> 事件分发 -> 切页 -> 适配器渲染) */
-        vDisp_EnginePoll();
-
         #if (boardUSE_OS)
-        if (bDisp_IsBacklightOn() == false)
+        if (bDisp_IsDisplayActive() == false)
         {
-            /* 息屏: 2 秒低频心跳挂起, CPU 占用 0% */
+            /* 显示关闭: 2 秒低频心跳挂起, CPU 占用 0% */
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));
         }
         else
         {
             /* 亮屏: 帧周期 - 已耗渲染时间 = 剩余等待时间 (已超时则立刻进入下一帧);
              * 帧内按 dispINDEV_POLL_PERIOD_MS 节拍插入触摸快泵, 缩短输入采样延迟 */
-            x_period = pdMS_TO_TICKS(usDisp_GetFramePeriod());
+            x_period = pdMS_TO_TICKS(us_frame_ms);
 
             for (;;)
             {
@@ -199,8 +244,8 @@ bool bDisp_MemParamInit(DispMemParam_T* p_disp_mem)
     if (p_disp_mem == NULL)
         return false;
 
-    p_disp_mem->ucHighLightValue = boardDISP_HIGH_LIGHT_VALUE;
-    p_disp_mem->ucLowLightValue  = boardDISP_LOW_LIGHT_VALUE;
+    p_disp_mem->ucHighLightValue = 75;  /* 默认 75% 亮度 */
+    p_disp_mem->ucLowLightValue  = 25;  /* 默认 25% 亮度 */
     p_disp_mem->usAutoOffTime    = boardDISP_OFF_TIME;
     return true;
 }

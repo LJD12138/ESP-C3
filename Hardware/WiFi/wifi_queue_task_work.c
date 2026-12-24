@@ -80,10 +80,11 @@ void v_wifi_queue_task_work(Task_T *p_task)
 				return;
 			}
 
-			/* 3. SNTP 成功对时后，自动触发首轮或周期性天气数据拉取 (成功间隔30分钟，失败退避重试10秒) */
+			/* 3. SNTP 成功对时后，自动触发首轮或周期性定位与天气数据拉取 (成功间隔30分钟，未就绪退避重试10秒) */
 			if (tWiFiInfo.bSntpSynced)
 			{
-				uint32_t ul_interval_ms = tWiFiInfo.tWeather.bValid ? wifiWEATHER_UPDATE_INTERVAL_MS : wifiWEATHER_RETRY_INTERVAL_MS;
+				bool b_ready            = tWiFiInfo.tWeather.bValid && tWiFiInfo.tLocation.bValid;
+				uint32_t ul_interval_ms = b_ready ? wifiWEATHER_UPDATE_INTERVAL_MS : wifiWEATHER_RETRY_INTERVAL_MS;
 				bool b_need_weather     = (s_ul_last_weather_tick == 0) ||
 				                          ((xTaskGetTickCount() - s_ul_last_weather_tick) >= pdMS_TO_TICKS(ul_interval_ms));
 

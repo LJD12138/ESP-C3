@@ -21,6 +21,7 @@
 #include "MD_Display/md_display_api.h"
 #include "Sys/sys_task.h"
 
+#include "app_info.h"
 
 //****************************************************Function Declaration******************************************************//
 static void v_page_init_enter(void);
@@ -56,6 +57,10 @@ static void v_page_init_enter(void)
 
     /* 3. 保持息屏 */
     bDisp_Switch(ST_OFF, false);
+
+    /* 显示任务初始化早于 SysTask 中 cApp_AppInfoInit 的 ENV 加载, 此处自行将 tDISP 读入RAM镜像,
+    * 否则 tDISP 始终为BSS零值, 亮度/息屏参数断电后丢失 (未初始化设备返回UNINIT, 由下方范围检查回退默认值) */
+   (void)cApp_GetMemParam(tDispMemParamStr);
 }
 
 /***********************************************************************************************************************

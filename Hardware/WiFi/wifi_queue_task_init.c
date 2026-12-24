@@ -100,10 +100,11 @@ static bool prv_bInitDriver(void)
 		return true;
 
 	wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-	cfg.static_rx_buf_num  = 4;
-	cfg.dynamic_rx_buf_num = 16;
-	cfg.dynamic_tx_buf_num = 16;
-	cfg.mgmt_sbuf_num      = 16;
+	cfg.nvs_enable         = false;	/* 项目采用独立 Flash 分区持久化 WiFi 参数，禁用底层 NVS 缓冲以节省宝贵的内部堆 */
+	cfg.static_rx_buf_num  = 2;
+	cfg.dynamic_rx_buf_num = 6;
+	cfg.dynamic_tx_buf_num = 6;
+	cfg.mgmt_sbuf_num      = 6;
 	esp_err_t err = esp_wifi_init(&cfg);
 	if (err != ESP_OK)
 		return false;

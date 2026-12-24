@@ -82,22 +82,15 @@ static void v_page_fault_update(const DispDataSnapshot_T *p_data, bool b_force)
 
 /***********************************************************************************************************************
  * 函数功能    : 故障页面事件处理
- * 说明(备注)  : none
+ * 说明(备注)  : 故障进入/退出由框架 overlay 电平评估统一处理 (DS_ERR 建立/撤销), 本页不消费事件
  * 传入参数    : e_event: 页面事件类型; ul_param: 事件参数
  * 输出参数    : 无
- * 返回值      : true: 已处理 DISP_EVT_FAULT_CLEAR 并退栈返回工作页; false: 非本页事件，透传框架默认处理
+ * 返回值      : false: 透传框架默认处理
  ************************************************************************************************************************/
 static bool b_page_fault_event(DispEvent_E e_event, uint32_t ul_param)
 {
+    (void)e_event;
     (void)ul_param;
-
-    if (e_event == DISP_EVT_FAULT_CLEAR)
-    {
-        /* 故障清除, 退栈返回主工作页 */
-        vDisp_PopPage();
-        return true;
-    }
-
     return false;
 }
 

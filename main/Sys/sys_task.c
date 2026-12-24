@@ -20,6 +20,10 @@
 #include "gpio_init.h"
 #include "app_info.h"
 
+#if (boardDISPLAY_EN)
+#include "uni_disp_port.h"
+#endif  /* boardDISPLAY_EN */
+
 #if (boardADC_EN)
 #include "Adc/adc_task.h"
 #endif  //(boardADC_EN)

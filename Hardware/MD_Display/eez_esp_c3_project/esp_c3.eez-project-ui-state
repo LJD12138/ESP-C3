@@ -1,10 +1,10 @@
 {
   "navigation": {
-    "selectedUserPageObject": "[esp_c3.eez-project]:/userPages/0",
-    "selectedUserWidgetObject": "[esp_c3.eez-project]:/userWidgets/0",
+    "selectedUserPageObject": "[esp_c3.eez-project]:/userPages/1",
+    "selectedUserWidgetObject": "[esp_c3.eez-project]:/userWidgets/4",
     "selectedGlobalVariableObject": "[esp_c3.eez-project]:/variables/globalVariables/7",
-    "selectedFontObject": "[esp_c3.eez-project]:/fonts/0",
-    "selectedBitmapObject": "[esp_c3.eez-project]:/bitmaps/1",
+    "selectedFontObject": "[esp_c3.eez-project]:/fonts/2",
+    "selectedBitmapObject": "[esp_c3.eez-project]:/bitmaps/9",
     "subnavigationSelectedItems": {
       "variables-tab/sub-navigation/selected-item": "Global"
     }
@@ -76,7 +76,7 @@
           {
             "type": "border",
             "selected": 1,
-            "size": 311.09375,
+            "size": 151.09375,
             "location": "bottom",
             "children": [
               {
@@ -123,7 +123,7 @@
             {
               "type": "row",
               "id": "#3925682e-b7a5-42ba-abe9-0073478bf389",
-              "weight": 15,
+              "weight": 16.838727319443173,
               "children": [
                 {
                   "type": "tabset",
@@ -194,52 +194,18 @@
             {
               "type": "tabset",
               "id": "EDITORS",
-              "weight": 55.95227375056281,
-              "selected": 3,
+              "weight": 54.11354643111965,
               "enableDeleteWhenEmpty": false,
               "enableClose": false,
               "children": [
                 {
                   "type": "tab",
-                  "id": "#74699b52-326e-4d8f-9939-4db18d520eaf",
+                  "id": "#710c0c6f-c530-40fb-a04c-a9b52f0ef6c7",
                   "name": "Main_Booting",
                   "component": "editor",
                   "config": {
                     "objectPath": "[esp_c3.eez-project]:/userPages/1",
                     "permanent": false
-                  },
-                  "icon": "svg:page"
-                },
-                {
-                  "type": "tab",
-                  "id": "#7979b5f6-9071-4b7e-bac4-ea6d30cf70af",
-                  "name": "main_dome",
-                  "component": "editor",
-                  "config": {
-                    "objectPath": "[esp_c3.eez-project]:/userWidgets/3",
-                    "permanent": false
-                  },
-                  "icon": "svg:user_widget"
-                },
-                {
-                  "type": "tab",
-                  "id": "#ea70c594-ca6a-4740-9fcf-0b218b06a864",
-                  "name": "main_top_info_bar",
-                  "component": "editor",
-                  "config": {
-                    "objectPath": "[esp_c3.eez-project]:/userWidgets/0",
-                    "permanent": true
-                  },
-                  "icon": "svg:user_widget"
-                },
-                {
-                  "type": "tab",
-                  "id": "#5afb05d7-0bb1-471e-9148-1f2bb78a83b2",
-                  "name": "Main_Work",
-                  "component": "editor",
-                  "config": {
-                    "objectPath": "[esp_c3.eez-project]:/userPages/0",
-                    "permanent": true
                   },
                   "icon": "svg:page"
                 }
@@ -254,7 +220,7 @@
                 {
                   "type": "tabset",
                   "id": "#4d819b6b-3bad-4874-877e-9b8baf7710cc",
-                  "weight": 2,
+                  "weight": 2.0355587808417996,
                   "children": [
                     {
                       "type": "tab",
@@ -269,7 +235,7 @@
                 {
                   "type": "tabset",
                   "id": "#420b464e-8558-4a2d-9827-66e02801e449",
-                  "weight": 1,
+                  "weight": 0.9644412191582002,
                   "children": [
                     {
                       "type": "tab",
@@ -498,7 +464,8 @@
                   },
                   "icon": "svg:page"
                 }
-              ]
+              ],
+              "active": true
             },
             {
               "type": "row",
@@ -527,8 +494,7 @@
                       "enableClose": false,
                       "icon": "svg:breakpoints_panel"
                     }
-                  ],
-                  "active": true
+                  ]
                 },
                 {
                   "type": "tabset",
@@ -1130,18 +1096,17 @@
       "selectionBack": {
         "0": {
           "0": {
-            "1": {
-              "5": {}
-            }
-          }
+            "$selected": true
+          },
+          "1": {}
         }
       },
       "transform": {
         "translate": {
-          "x": -134.5097117898785,
-          "y": 13.168531192501575
+          "x": -372.0697838424088,
+          "y": 1318.5701487758458
         },
-        "scale": 1.25
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1160,7 +1125,7 @@
           "x": -160,
           "y": -220
         },
-        "scale": 1.25
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1179,7 +1144,7 @@
           "x": -160,
           "y": -120
         },
-        "scale": 1.25
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1200,7 +1165,7 @@
           "x": -160,
           "y": -120
         },
-        "scale": 1.25
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1219,7 +1184,7 @@
           "x": -160,
           "y": -120
         },
-        "scale": 1.25
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1231,7 +1196,7 @@
     "[esp_c3.eez-project]:/userWidgets/0[flow-state]": {
       "selectionFront": {},
       "selectionBack": {
-        "0": {
+        "1": {
           "$selected": true
         }
       },
@@ -1297,7 +1262,76 @@
     "[esp_c3.eez-project]:/userWidgets/3[flow-state]": {
       "selectionFront": {},
       "selectionBack": {
+        "0": {
+          "0": {}
+        },
+        "1": {
+          "$selected": true
+        }
+      },
+      "transform": {
+        "translate": {
+          "x": -111.8273037997159,
+          "y": 7.30745315551755
+        },
+        "scale": 1.25
+      },
+      "timeline": {
+        "isEditorActive": false,
+        "position": 0,
+        "secondToPx": 200,
+        "scrollLeft": 0
+      }
+    },
+    "[esp_c3.eez-project]:/userPages/5[flow-state]": {
+      "selectionFront": {},
+      "selectionBack": {
+        "0": {
+          "1": {
+            "$selected": true
+          }
+        }
+      },
+      "transform": {
+        "translate": {
+          "x": -683.6999877929688,
+          "y": -314.19002532958984
+        },
+        "scale": 2
+      },
+      "timeline": {
+        "isEditorActive": false,
+        "position": 0,
+        "secondToPx": 200,
+        "scrollLeft": 0
+      }
+    },
+    "[esp_c3.eez-project]:/userWidgets/4[flow-state]": {
+      "selectionFront": {},
+      "selectionBack": {
         "0": {}
+      },
+      "transform": {
+        "translate": {
+          "x": -413.3333333333334,
+          "y": -314.4166692097983
+        },
+        "scale": 2
+      },
+      "timeline": {
+        "isEditorActive": false,
+        "position": 0,
+        "secondToPx": 200,
+        "scrollLeft": 0
+      }
+    },
+    "[esp_c3.eez-project]:/userWidgets/5[flow-state]": {
+      "selectionFront": {},
+      "selectionBack": {
+        "0": {
+          "1": {},
+          "$selected": true
+        }
       },
       "transform": {
         "translate": {
@@ -1305,6 +1339,30 @@
           "y": -120
         },
         "scale": 1.25
+      },
+      "timeline": {
+        "isEditorActive": false,
+        "position": 0,
+        "secondToPx": 200,
+        "scrollLeft": 0
+      }
+    },
+    "[esp_c3.eez-project]:/userPages/6[flow-state]": {
+      "selectionFront": {},
+      "selectionBack": {
+        "0": {
+          "0": {
+            "0": {},
+            "1": {}
+          }
+        }
+      },
+      "transform": {
+        "translate": {
+          "x": -432,
+          "y": -191.20001220703125
+        },
+        "scale": 2
       },
       "timeline": {
         "isEditorActive": false,
@@ -1337,7 +1395,7 @@
   ],
   "showInactiveFlowsInDebugger": true,
   "globalFlowZoom": true,
-  "flowZoom": 1.25,
+  "flowZoom": 2,
   "implementationLanguage": "C",
   "openDialogDefaultPath": "G:\\2-User_Projects\\11-ESP\\ESP-C3\\Hardware\\MD_Display\\eez_esp_c3_project\\fonts\\BarlowCondensed-Regular.ttf"
 }

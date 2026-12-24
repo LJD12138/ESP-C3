@@ -61,10 +61,15 @@ void vWiFi_EventHandler(void *p_arg, esp_event_base_t event_base, int32_t l_even
 static bool b_task_param_init(void)
 {
 	memset(&tWiFiInfo, 0, sizeof(WiFiInfo_T));
-	tWiFiInfo.eState       = WIFI_STATE_DISCONNECTED;
-	tWiFiInfo.cRssi        = -100;
-	tWiFiInfo.bAutoConnect = true;
-	tWiFiInfo.bPowerSaveEn = false;
+	tWiFiInfo.eState               = WIFI_STATE_DISCONNECTED;
+	tWiFiInfo.cRssi                = -100;
+	tWiFiInfo.bAutoConnect         = true;
+	tWiFiInfo.bPowerSaveEn         = false;
+	tWiFiInfo.tLocation.fLatitude  = wifiLATITUDE_DEFAULT;
+	tWiFiInfo.tLocation.fLongitude = wifiLONGITUDE_DEFAULT;
+	strncpy(tWiFiInfo.tLocation.saCityRaw, "Beijing", sizeof(tWiFiInfo.tLocation.saCityRaw) - 1);
+	strncpy(tWiFiInfo.tLocation.saCityDisplay, wifiCITY_DEFAULT, sizeof(tWiFiInfo.tLocation.saCityDisplay) - 1);
+	tWiFiInfo.tLocation.bValid     = false;
 	return true;
 }
 
@@ -564,7 +569,15 @@ void vWiFi_EventHandler(void *p_arg, esp_event_base_t event_base, int32_t l_even
 		if (l_event_id == IP_EVENT_STA_GOT_IP)
 		{
 			ip_event_got_ip_t *p_event = (ip_event_got_ip_t *)p_event_data;
-			snprintf(tWiFiInfo.saIpAddr, sizeof(tWiFiInfo.saIpAddr), IPSTR, IP2STR(&p_event->ip_info.ip));
+			char sa_new_ip[16];
+			snprintf(sa_new_ip, sizeof(sa_new_ip), IPSTR, IP2STR(&p_event->ip_info.ip));
+
+			/* 若获取到新的 IP 地址，重置定位标志以便拉取新网络位置 */
+			if (strncmp(tWiFiInfo.saIpAddr, sa_new_ip, sizeof(tWiFiInfo.saIpAddr)) != 0)
+			{
+				tWiFiInfo.tLocation.bValid = false;
+			}
+			strncpy(tWiFiInfo.saIpAddr, sa_new_ip, sizeof(tWiFiInfo.saIpAddr));
 
 			tWiFiInfo.eState     = WIFI_STATE_CONNECTED;
 			tWiFiInfo.ucRetryCnt = 0;
